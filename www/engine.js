@@ -150,10 +150,16 @@ export const TaharaEngine = {
         if (avgCycleLengthMs <= 0 || !history || history.length === 0) {
             return {predStart: null, predEnd: null};
         }
-        const lastHayd = history.find(e => e.status === 'hayd');
-        if (!lastHayd) return {predStart: null, predEnd: null};
+        // The newest hayd start by time, whatever the order of the list.
+        let lastHaydMs = -Infinity;
+        for (const entry of history) {
+            if (entry.status !== 'hayd') continue;
+            const timeMs = new Date(entry.time).getTime();
+            if (Number.isFinite(timeMs) && timeMs > lastHaydMs) lastHaydMs = timeMs;
+        }
+        if (!Number.isFinite(lastHaydMs)) return {predStart: null, predEnd: null};
 
-        const nextDateMs = new Date(lastHayd.time).getTime() + avgCycleLengthMs;
+        const nextDateMs = lastHaydMs + avgCycleLengthMs;
         const predStart = new Date(nextDateMs);
         const duration = avgHaydLengthMs > 0 ? avgHaydLengthMs : (5 * 86400000);
         const predEnd = new Date(nextDateMs + duration);

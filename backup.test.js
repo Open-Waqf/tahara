@@ -59,4 +59,21 @@ describe('normalizeBackupData', () => {
             expect(tags.length).toBeLessThanOrEqual(APP_LIMITS.MAX_BACKUP_TAGS_PER_DAY);
         }
     });
+
+    it('puts the history newest first, whatever the order in the file', () => {
+        const normalized = normalizeBackupData({
+            tahara_status: 'hayd',
+            tahara_last_changed: '2026-03-01T08:00:00.000Z',
+            tahara_history: [
+                {status: 'hayd', time: '2026-01-01T08:00:00.000Z'},
+                {status: 'hayd', time: '2026-03-01T08:00:00.000Z'},
+                {status: 'purity', time: '2026-01-06T08:00:00.000Z'}
+            ]
+        });
+        expect(normalized.tahara_history.map(e => e.time)).toEqual([
+            '2026-03-01T08:00:00.000Z',
+            '2026-01-06T08:00:00.000Z',
+            '2026-01-01T08:00:00.000Z'
+        ]);
+    });
 });

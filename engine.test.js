@@ -91,6 +91,20 @@ describe('TaharaEngine.predictNextCycle', () => {
     });
 });
 
+describe('TaharaEngine.predictNextCycle with an unsorted history', () => {
+    it('predicts from the newest hayd start, whatever the order of the list', () => {
+        const day = 86400000;
+        const history = [
+            {status: 'hayd', time: '2026-01-01T08:00:00.000Z'},
+            {status: 'purity', time: '2026-03-06T08:00:00.000Z'},
+            {status: 'hayd', time: '2026-03-01T08:00:00.000Z'},
+            {status: 'purity', time: '2026-01-06T08:00:00.000Z'}
+        ];
+        const {predStart} = TaharaEngine.predictNextCycle(history, 28 * day, 5 * day);
+        expect(predStart.toISOString()).toBe('2026-03-29T08:00:00.000Z');
+    });
+});
+
 describe('Fiqh Vector Corpus Tests', () => {
     vectors.forEach((vector) => {
         it(`${vector.id}: ${vector.description}`, () => {

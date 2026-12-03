@@ -22,6 +22,9 @@ export function normalizeBackupData(rawData, now = new Date()) {
         history.push({status: entry.status, time: t.toISOString()});
     }
 
+    // Newest first, like the app keeps it: history[0] is read as the current state.
+    history.sort((a, b) => new Date(b.time) - new Date(a.time));
+
     const nowIso = now.toISOString();
     const historyFallback = history[0]?.time || nowIso;
     const parsedLastChanged = new Date(rawData.tahara_last_changed);
