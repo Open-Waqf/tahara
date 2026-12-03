@@ -176,3 +176,13 @@ describe('TaharaEngine.getFiqhContext edge handling', () => {
         expect(ctx.isWarning).toBe(false);
     });
 });
+
+describe('TaharaEngine.getFiqhContext with no school chosen', () => {
+    it('shows no school limit warning, even after 20 days', () => {
+        const now = new Date(2026, 11, 3, 12, 0);
+        const started = new Date(now.getTime() - 20 * 86400000);
+        const ctx = TaharaEngine.getFiqhContext('hayd', started, now, null);
+        expect(ctx.isWarning).toBe(false);
+        expect(ctx.ruleKey).toBe('msg_hayd_generic');
+    });
+});

@@ -12,8 +12,11 @@ Tahara is a professional-grade, privacy-focused, offline-first Progressive Web A
     * **Logic-Based Detection:** Supports **Hanafi, Shafi'i, Maliki, and Hanbali** rules.
     * **Advanced Maliki Logic:** Implements *Istizhar* (Habit + 3 days) calculations based on user habit input.
     * **Classical Sources:** Built upon authoritative texts including *Mukhtasar al-Quduri*, *Minhaj al-Talibin*, *Mukhtasar Khalil*, and *Zad al-Mustaqni*.
-* **🛡️ Privacy Vault:** Secure your data with native **Biometrics (FaceID/TouchID)** or a **PIN Code** (AES-256 encrypted).
-* **🌙 Ramadan Ledger:** A dedicated tracker for missed fasts (Qada) and payment progress with local reminders.
+* **⚖️ Your choice of school:** chosen on first start, with the book behind each school named. "I am not sure" tracks the days with no school limit. It can be changed in Settings.
+* **🕰️ Log what already happened:** a start or an end can be logged at an earlier time, and the time of any entry can be changed (always between its neighbours, never in the future).
+* **🛡️ Privacy Vault (Android app only):** encrypts the data (AES-256-GCM); the app asks for the fingerprint or face each time it opens. Export a backup first: if the sensor stops working, encrypted data cannot be opened. The website offers no new vault (a browser keeps the key next to the data); a website vault from before 3.0 can still be unlocked and turned off.
+* **🌙 Ramadan Ledger:** a tracker for missed fasts (Qada) and fasts made up, with an optional weekly reminder. Reminders are off for new users, and the lock screen note never says what it is about.
+* **♿ Accessible:** pinch zoom allowed, no text under 11 px, real labelled buttons for calendar days and history entries.
 * **📊 Cycle Insights:** Automated calculation of average cycle/hayd length and future cycle predictions.
 * **🌍 Multi-lingual & RTL:** Full RTL (Right-to-Left) UI mirroring for Arabic, plus English, French, Spanish, and Italian.
 

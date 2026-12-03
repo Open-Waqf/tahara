@@ -16,8 +16,16 @@ test.describe('Tahara E2E UX Paths', () => {
                         const transaction = db.transaction(storeName, 'readonly');
                         const store = transaction.objectStore(storeName);
                         const getReq = store.get(key);
-                        getReq.onsuccess = () => resolve(getReq.result);
-                        getReq.onerror = () => reject(getReq.error);
+                        // Closed after reading: an open connection would block the app from
+                        // deleting the database (Emergency Reset).
+                        getReq.onsuccess = () => {
+                            db.close();
+                            resolve(getReq.result);
+                        };
+                        getReq.onerror = () => {
+                            db.close();
+                            reject(getReq.error);
+                        };
                     } catch (e) {
                         reject(e);
                     }
@@ -25,6 +33,46 @@ test.describe('Tahara E2E UX Paths', () => {
                 request.onerror = (event) => reject(event.target.error);
             });
         }, {storeName, key});
+    }
+
+    /**
+     * Makes the page look like the Android app: a fake Capacitor with a fake key store
+     * (kept in sessionStorage under __fake_keystore, so that
+     * clearing localStorage does not touch it, as with the real key store) and fake notifications. The vault can
+     * only be turned on in the Android app, so vault tests run here.
+     * Notifications are recorded in window.__notifs; permission is "granted" unless
+     * localStorage.__notif_permission says otherwise.
+     */
+    async function fakeAndroid(page) {
+        await page.addInitScript(() => {
+            const calls = {requested: 0, scheduled: [], cancelled: []};
+            window.__notifs = calls;
+            const permission = () => localStorage.getItem('__notif_permission') || 'granted';
+            window.Capacitor = {
+                isNativePlatform: () => true,
+                getPlatform: () => 'android',
+                Plugins: {
+                    NativeBiometric: {
+                        isAvailable: async () => ({isAvailable: true}),
+                        verifyIdentity: async () => {},
+                        setCredentials: async ({password}) => sessionStorage.setItem('__fake_keystore', password),
+                        getCredentials: async () => ({password: sessionStorage.getItem('__fake_keystore')}),
+                        deleteCredentials: async () => sessionStorage.removeItem('__fake_keystore'),
+                    },
+                    LocalNotifications: {
+                        checkPermissions: async () => ({display: permission()}),
+                        requestPermissions: async () => {
+                            calls.requested++;
+                            return {display: permission()};
+                        },
+                        schedule: async ({notifications}) => calls.scheduled.push(...notifications),
+                        cancel: async ({notifications}) => calls.cancelled.push(...notifications.map((n) => n.id)),
+                    },
+                    StatusBar: {setOverlaysWebView: async () => {}, setStyle: async () => {}},
+                    App: {addListener: () => {}},
+                },
+            };
+        });
     }
 
     test('1. Onboarding Flow is visible and can be completed', async ({page}) => {
@@ -42,11 +90,21 @@ test.describe('Tahara E2E UX Paths', () => {
         const modal = page.locator('#onboardingModal');
         await expect(modal).toBeVisible();
 
-        // Click "Next" twice, then "Get Started"
         const nextBtn = page.locator('#onbNextBtn');
         await nextBtn.click(); // Step 1 -> 2
+
+        // Step 2: no school is set silently. "Next" waits for a choice.
+        await expect(nextBtn).toBeDisabled();
+        await expect(page.locator('#onbChooseHint')).toBeVisible();
+        await page.locator('[data-madhhab="hanbali"]').click();
+        await expect(page.locator('[data-madhhab="hanbali"]')).toHaveAttribute('aria-checked', 'true');
+        expect(await page.evaluate(() => localStorage.getItem('tahara_madhhab'))).toBe('hanbali');
         await nextBtn.click(); // Step 2 -> 3
-        await nextBtn.click(); // Step 3 -> Finish
+
+        // Step 3: what the app is, then start.
+        await expect(page.locator('#onb-step-3')).toContainText('not a fatwa');
+        await expect(nextBtn).toHaveText('I understand, start');
+        await nextBtn.click(); // Finish
 
         // Verify modal is hidden and local storage is updated
         await expect(modal).toBeHidden();
@@ -73,13 +131,15 @@ test.describe('Tahara E2E UX Paths', () => {
         // 1. Mark Flow Started
         await mainBtn.click();
         await expect(statusText).toHaveText('Hayd', { timeout: 10000 });
-        await expect(mainBtn).toHaveText('Mark Purity Achieved', { timeout: 10000 });
+        await expect(mainBtn).toHaveText('Purity reached now', { timeout: 10000 });
+        await expect(page.locator('#earlierBtn')).toHaveText('It ended earlier');
 
         // Verify toast appeared
         await expect(page.locator('#toast-container')).toContainText('Status updated successfully', { timeout: 10000 });
 
-        // 2. Undo the action (Triggers Confirmation Modal)
-        await page.locator('#undoBtn').click();
+        // 2. Delete the entry from History (Triggers Confirmation Modal)
+        await page.locator('button[data-tab="history"]').click();
+        await page.locator('[data-delete-index="0"]').click();
 
         // 3. Confirm the deletion in the modal
         const confirmBtn = page.locator('.modal-confirm-btn');
@@ -297,10 +357,16 @@ test.describe('Tahara E2E UX Paths', () => {
         // Get initial selected date text
         const initialDateText = await page.locator('#selectedDateText').innerText();
 
-        // Try to find a future date (opacity-40 class)
-        const futureDate = page.locator('#calendarDays div.opacity-40').first();
-        if (await futureDate.isVisible()) {
-            await futureDate.click();
+        // Days are real buttons with a spoken label; today is marked.
+        const today = page.locator('#calendarDays button[aria-current="date"]');
+        await expect(today).toHaveCount(1);
+        await expect(today).toHaveAttribute('aria-label', /\w+/);
+
+        // Future days are disabled buttons: they cannot be picked.
+        const futureDate = page.locator('#calendarDays button[disabled]').first();
+        if (await futureDate.count()) {
+            await expect(futureDate).toBeDisabled();
+            await futureDate.click({force: true});
             const newDateText = await page.locator('#selectedDateText').innerText();
             expect(newDateText).toBe(initialDateText);
         }
@@ -374,17 +440,7 @@ test.describe('Tahara E2E UX Paths', () => {
     });
 
     test('15. Privacy Vault: Enable, Lock, and Unlock via OS Fallback', async ({page}) => {
-        // Mock WebAuthn globally for this test
-        await page.addInitScript(() => {
-            if (navigator.credentials) {
-                // Mock registration returning a fake rawId
-                navigator.credentials.create = async () => ({
-                    rawId: new Uint8Array([1, 2, 3, 4]).buffer
-                });
-                // Mock verification
-                navigator.credentials.get = async () => ({});
-            }
-        });
+        await fakeAndroid(page);
 
         // Clear everything first
         await page.goto('/');
@@ -420,14 +476,37 @@ test.describe('Tahara E2E UX Paths', () => {
         await expect(page.locator('#current-state-text')).toContainText('Purity');
     });
 
-    test('16. Privacy Vault: Web runtime shows browser-storage advisory', async ({page}) => {
+    test('16. Privacy Vault: the website offers no new vault, the Android app does', async ({page}) => {
         await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
         await page.goto('/');
         await page.locator('button[data-tab="settings"]').click();
 
-        await expect(page.locator('#vaultWebWarning')).toBeVisible();
-        await expect(page.locator('#vaultRecommendNative')).toBeVisible();
-        await expect(page.locator('#vaultNativeHint')).toBeHidden();
+        await expect(page.locator('#vaultWebOnly')).toBeVisible();
+        await expect(page.locator('#vaultToggleRow')).toBeHidden();
+        await expect(page.locator('#vaultNativeInfo')).toBeHidden();
+
+        // Even if the switch were reached, nothing is turned on.
+        await page.evaluate(() => {
+            const toggle = document.getElementById('vaultToggle');
+            toggle.checked = true;
+            toggle.dispatchEvent(new Event('change'));
+        });
+        await page.waitForTimeout(300);
+        expect(await page.evaluate(() => localStorage.getItem('tahara_vault_enabled'))).not.toBe('true');
+        expect(await page.evaluate(() => localStorage.getItem('tahara_master_key'))).toBeNull();
+    });
+
+    test('16b. Privacy Vault: the Android app shows the switch, the true wording and a backup button', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
+        await page.goto('/');
+        await page.locator('button[data-tab="settings"]').click();
+
+        await expect(page.locator('#vaultToggleRow')).toBeVisible();
+        await expect(page.locator('#vaultToggleRow')).toContainText('fingerprint or face');
+        await expect(page.locator('#vaultNativeInfo')).toContainText('Export a backup first');
+        await expect(page.locator('#vaultBackupBtn')).toBeVisible();
+        await expect(page.locator('#vaultWebOnly')).toBeHidden();
     });
 
     test('17. UI Logic: Prediction Range and Disclaimer', async ({page}) => {
@@ -623,15 +702,8 @@ test.describe('Tahara E2E UX Paths', () => {
     });
 
     test('22. Vault Lock State: encrypted DB does not leak blobs into App state before unlock', async ({page}) => {
-        await page.addInitScript(() => {
-            localStorage.setItem('tahara_onboarded', 'true');
-            if (navigator.credentials) {
-                navigator.credentials.create = async () => ({
-                    rawId: new Uint8Array([1, 2, 3, 4]).buffer
-                });
-                navigator.credentials.get = async () => ({});
-            }
-        });
+        await fakeAndroid(page);
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
 
         await page.goto('/');
         await page.evaluate(async () => {
@@ -861,7 +933,7 @@ test.describe('Tahara E2E UX Paths', () => {
         await page.goto('/');
 
         await expect(page.locator('#current-state-text')).toHaveText('Purity');
-        await expect(page.locator('#mainActionBtn')).toContainText('Mark Flow Started');
+        await expect(page.locator('#mainActionBtn')).toContainText('Flow started now');
 
         await page.locator('button[data-tab="calendar"]').click();
         await expect(page.locator('#moodOptions button').first()).not.toHaveText('');
@@ -908,15 +980,10 @@ test.describe('Tahara E2E UX Paths', () => {
     // delete or replace what could not be read.
     // ------------------------------------------------------------------
 
-    /** A clean app with onboarding done and the fingerprint prompt answered "yes". */
+    /** A clean Android app with onboarding done and the fingerprint prompt answered "yes". */
     async function freshAppWithVaultSupport(page) {
-        await page.addInitScript(() => {
-            localStorage.setItem('tahara_onboarded', 'true');
-            if (navigator.credentials) {
-                navigator.credentials.create = async () => ({rawId: new Uint8Array([1, 2, 3, 4]).buffer});
-                navigator.credentials.get = async () => ({});
-            }
-        });
+        await fakeAndroid(page);
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
         await page.goto('/');
         await page.evaluate(async () => {
             localStorage.clear();
@@ -1005,7 +1072,7 @@ test.describe('Tahara E2E UX Paths', () => {
 
         const after = await page.evaluate(() => ({
             enabled: localStorage.getItem('tahara_vault_enabled'),
-            hasKey: localStorage.getItem('tahara_master_key') !== null,
+            hasKey: sessionStorage.getItem('__fake_keystore') !== null,
             toggle: document.getElementById('vaultToggle').checked
         }));
         expect(after).toEqual({enabled: 'true', hasKey: true, toggle: true});
@@ -1027,7 +1094,7 @@ test.describe('Tahara E2E UX Paths', () => {
         const history = await getIndexedDBData(page, 'history');
         expect(Array.isArray(history)).toBe(true);
         expect(history[0].status).toBe('hayd');
-        expect(await page.evaluate(() => localStorage.getItem('tahara_master_key'))).toBeNull();
+        expect(await page.evaluate(() => sessionStorage.getItem('__fake_keystore'))).toBeNull();
 
         await page.reload();
         await expect(page.locator('#vaultLockScreen')).toBeHidden();
@@ -1063,7 +1130,7 @@ test.describe('Tahara E2E UX Paths', () => {
         // Another key in place of the right one: the data cannot be opened.
         await page.evaluate(() => {
             const other = new Uint8Array(32).fill(7);
-            localStorage.setItem('tahara_master_key', btoa(String.fromCharCode(...other)));
+            sessionStorage.setItem('__fake_keystore', btoa(String.fromCharCode(...other)));
         });
         await page.reload();
         await unlock(page);
@@ -1113,5 +1180,330 @@ test.describe('Tahara E2E UX Paths', () => {
         expect(copy.length).toBe(1);
         expect(copy[0].status).toBe('hayd');
         expect((await getIndexedDBData(page, 'fasting')).missed).toBe(3);
+    });
+
+    // ------------------------------------------------------------------
+    // 3.0: log a change that happened earlier, change an entry's time,
+    // choose the school, accessible screens, true vault, private reminders.
+    // ------------------------------------------------------------------
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const pickerDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    /** A set-up app with the given history (newest first) already saved. */
+    async function appWithHistory(page, history) {
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
+        await page.goto('/');
+        await page.waitForFunction(() => window.App && window.calculateStats);
+        await page.evaluate(async (history) => {
+            const {TaharaDB} = await import('./db.js');
+            await TaharaDB.setMany({
+                history,
+                status: {status: history[0]?.status || 'purity', lastChanged: history[0]?.time || new Date().toISOString()},
+                fasting: {missed: 0, paid: 0},
+                logs: {}
+            }, {force: true});
+        }, history);
+        await page.reload();
+        await page.waitForFunction((n) => window.App && window.App.history.length === n, history.length);
+    }
+
+    test('41. A flow that started earlier is logged at the chosen time', async ({page}) => {
+        const DAY = 86400000;
+        const older = new Date(Date.now() - 20 * DAY);
+        await appWithHistory(page, [{status: 'purity', time: older.toISOString()}]);
+
+        await page.locator('#earlierBtn').click();
+        await expect(page.locator('#timeSheet')).toBeVisible();
+        await expect(page.locator('#timeSheetTitle')).toHaveText('When did the flow start?');
+
+        // In the future: refused.
+        const tomorrow = new Date(Date.now() + DAY);
+        await page.locator('#timeSheetDate').fill(pickerDate(tomorrow));
+        await expect(page.locator('#timeSheetSummary')).toHaveText('This time is in the future.');
+        await expect(page.locator('#timeSheetSave')).toBeDisabled();
+
+        // Before the entry before: refused.
+        await page.locator('#timeSheetDate').fill(pickerDate(new Date(older.getTime() - DAY)));
+        await expect(page.locator('#timeSheetSummary')).toContainText('the entry before');
+        await expect(page.locator('#timeSheetSave')).toBeDisabled();
+
+        // Yesterday at 22:30: said back in plain words, then saved.
+        const yesterday = new Date(Date.now() - DAY);
+        await page.locator('#timeSheetDate').fill(pickerDate(yesterday));
+        await page.locator('#timeSheetTime').fill('22:30');
+        await expect(page.locator('#timeSheetSummary')).toContainText('Flow started yesterday at');
+        await expect(page.locator('#timeSheetSummary')).toContainText('ago');
+        await page.locator('#timeSheetSave').click();
+
+        await expect(page.locator('#timeSheet')).toBeHidden();
+        await expect(page.locator('#current-state-text')).toHaveText('Hayd');
+        await page.waitForFunction(() => window.App.pendingStatusOps === 0);
+        const expected = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 22, 30).getTime();
+        const saved = await getIndexedDBData(page, 'history');
+        expect(saved.length).toBe(2);
+        expect(saved[0].status).toBe('hayd');
+        expect(new Date(saved[0].time).getTime()).toBe(expected);
+        expect(new Date((await getIndexedDBData(page, 'status')).lastChanged).getTime()).toBe(expected);
+    });
+
+    test('42. The time of any entry can be changed, only between its neighbours', async ({page}) => {
+        const base = new Date();
+        base.setHours(12, 0, 0, 0);
+        const at = (days) => new Date(base.getTime() - days * 86400000);
+        await appWithHistory(page, [
+            {status: 'hayd', time: at(2).toISOString()},
+            {status: 'purity', time: at(12).toISOString()},
+            {status: 'hayd', time: at(18).toISOString()}
+        ]);
+
+        await page.locator('button[data-tab="history"]').click();
+        const edit = page.locator('[data-edit-index="1"]');
+        await expect(edit).toHaveAttribute('aria-label', /^Change the time of Purity, /);
+        await expect(page.locator('[data-delete-index="1"]')).toHaveAttribute('aria-label', /^Delete Purity, /);
+        await edit.click();
+        await expect(page.locator('#timeSheetTitle')).toHaveText('Change the time');
+
+        // After the newer entry: refused.
+        await page.locator('#timeSheetDate').fill(pickerDate(at(1)));
+        await expect(page.locator('#timeSheetSummary')).toContainText('the entry after');
+        await expect(page.locator('#timeSheetSave')).toBeDisabled();
+
+        // Between its neighbours: saved, order unchanged.
+        await page.locator('#timeSheetDate').fill(pickerDate(at(10)));
+        await page.locator('#timeSheetTime').fill('08:15');
+        await page.locator('#timeSheetSave').click();
+        await expect(page.locator('#toast-container')).toContainText('Time changed');
+
+        const saved = await getIndexedDBData(page, 'history');
+        expect(saved.map((e) => e.status)).toEqual(['hayd', 'purity', 'hayd']);
+        const want = at(10);
+        want.setHours(8, 15, 0, 0);
+        expect(new Date(saved[1].time).getTime()).toBe(want.getTime());
+    });
+
+    test('43. "Change" on the home screen changes the newest entry and the live count', async ({page}) => {
+        const DAY = 86400000;
+        await appWithHistory(page, [
+            {status: 'hayd', time: new Date(Date.now() - 3600000).toISOString()},
+            {status: 'purity', time: new Date(Date.now() - 20 * DAY).toISOString()}
+        ]);
+        await expect(page.locator('#undoBtn')).toHaveCount(0);
+        await page.locator('#changeLastBtn').click();
+        await expect(page.locator('#timeSheetTitle')).toHaveText('Change the time');
+
+        const twoDaysAgo = new Date(Date.now() - 2 * DAY);
+        await page.locator('#timeSheetDate').fill(pickerDate(twoDaysAgo));
+        await page.locator('#timeSheetSave').click();
+        await expect(page.locator('#time-elapsed')).toContainText(/^2d /);
+        const status = await getIndexedDBData(page, 'status');
+        expect(status.status).toBe('hayd');
+        expect(Math.round((Date.now() - new Date(status.lastChanged).getTime()) / DAY)).toBe(2);
+    });
+
+    test('44. "I am not sure" tracks the days with no school limit', async ({page}) => {
+        await page.goto('/');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.locator('#onbNextBtn').click();
+        await page.locator('[data-madhhab="none"]').click();
+        await page.locator('#onbNextBtn').click();
+        await page.locator('#onbNextBtn').click();
+        await expect(page.locator('#onboardingModal')).toBeHidden();
+        expect(await page.evaluate(() => localStorage.getItem('tahara_madhhab'))).toBe('none');
+
+        // 20 days of flow: no school's limit is shown as a warning.
+        await page.evaluate(() => {
+            window.App.status = 'hayd';
+            window.App.lastChanged = new Date(Date.now() - 20 * 86400000).toISOString();
+            window.App.history = [{status: 'hayd', time: window.App.lastChanged}];
+        });
+        await page.waitForTimeout(1200);
+        await expect(page.locator('[data-i18n="status_desc"]')).not.toHaveClass(/text-rose-600/);
+
+        await page.locator('button[data-tab="settings"]').click();
+        await expect(page.locator('#madhhabSelect')).toHaveValue('none');
+        await expect(page.locator('#madhhabSource')).toHaveText('');
+        await page.locator('#madhhabSelect').selectOption('hanbali');
+        await expect(page.locator('#madhhabSource')).toContainText('Zad al-Mustaqni');
+    });
+
+    test('45. Users from before 3.0 who never chose a school keep Hanafi', async ({page}) => {
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
+        await page.goto('/');
+        await expect(page.locator('#onboardingModal')).toBeHidden();
+        expect(await page.evaluate(() => window.App.madhhab)).toBe('hanafi');
+    });
+
+    test('46. Pinch zoom is allowed and the smallest text is at least 11 px', async ({page}) => {
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
+        await page.goto('/');
+        const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
+        expect(viewport).not.toContain('user-scalable=no');
+        expect(viewport).not.toContain('maximum-scale');
+
+        for (const tab of ['home', 'calendar', 'history', 'fasting', 'settings']) {
+            await page.locator(`button[data-tab="${tab}"]`).click();
+            const smallest = await page.evaluate(() => {
+                let min = Infinity;
+                for (const node of document.querySelectorAll('body *')) {
+                    if (!node.offsetParent || !node.childNodes.length) continue;
+                    const hasText = [...node.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+                    if (hasText) min = Math.min(min, parseFloat(getComputedStyle(node).fontSize));
+                }
+                return min;
+            });
+            expect(smallest, `smallest text on ${tab}`).toBeGreaterThanOrEqual(11);
+        }
+    });
+
+    test('47. A website vault from before 3.0 can still be unlocked and turned off', async ({page}) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            if (navigator.credentials) navigator.credentials.get = async () => ({});
+        });
+        await page.goto('/');
+        await page.waitForFunction(() => window.App && window.calculateStats);
+        // The state 2.3 left on the website: key in the browser, data encrypted.
+        await page.evaluate(async () => {
+            const {TaharaCrypto} = await import('./crypto.js');
+            const {TaharaDB} = await import('./db.js');
+            const key = await TaharaCrypto.generateKey();
+            const raw = await TaharaCrypto.exportKey(key);
+            localStorage.setItem('tahara_master_key', btoa(String.fromCharCode(...raw)));
+            localStorage.setItem('tahara_webauthn_id', btoa('\x01\x02\x03\x04'));
+            localStorage.setItem('tahara_vault_enabled', 'true');
+            TaharaDB.setVaultKey(key);
+            const time = new Date(Date.now() - 3600000).toISOString();
+            await TaharaDB.setMany({
+                history: [{status: 'hayd', time}],
+                status: {status: 'hayd', lastChanged: time},
+                fasting: {missed: 0, paid: 0},
+                logs: {}
+            }, {force: true});
+        });
+        expect(await getIndexedDBData(page, 'history')).toBeInstanceOf(Object);
+
+        await page.reload();
+        await expect(page.locator('#vaultLockScreen')).toBeVisible();
+        await page.locator('#vaultUnlockBtn').click();
+        await expect(page.locator('#vaultLockScreen')).toBeHidden();
+        await expect(page.locator('#current-state-text')).toHaveText('Hayd');
+
+        await page.locator('button[data-tab="settings"]').click();
+        await expect(page.locator('#vaultToggleRow')).toBeVisible();
+        await expect(page.locator('#vaultWebOn')).toBeVisible();
+        await page.locator('#vaultToggle + div').click();
+        await expect(page.locator('#toast-container')).toContainText('Vault disabled');
+
+        const history = await getIndexedDBData(page, 'history');
+        expect(Array.isArray(history)).toBe(true);
+        expect(history[0].status).toBe('hayd');
+        await expect(page.locator('#vaultWebOnly')).toBeVisible();
+        await expect(page.locator('#vaultToggleRow')).toBeHidden();
+    });
+
+    test('48. Erase from the lock screen needs two confirmations', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await turnVaultOn(page);
+        await logFlowStarted(page);
+        await page.reload();
+        await expect(page.locator('#vaultLockScreen')).toBeVisible();
+
+        await page.locator('#vaultPanicBtn').click();
+        await page.locator('#customConfirmModal .modal-confirm-btn').click();
+        await expect(page.locator('#customConfirmModal')).toContainText('Erase everything?');
+        await page.locator('#customConfirmModal .modal-cancel-btn').click();
+        await expect(page.locator('#customConfirmModal')).toHaveCount(0);
+        expect(await getIndexedDBData(page, 'history')).toBeInstanceOf(Object);
+
+        await page.locator('#vaultPanicBtn').click();
+        await page.locator('#customConfirmModal .modal-confirm-btn').click();
+        await page.locator('#customConfirmModal .modal-confirm-btn').click();
+
+        // Everything is gone: no vault, no key, no entries, and the app opens unlocked.
+        await page.waitForFunction(() => window.App && window.App.status && localStorage.getItem('tahara_vault_enabled') === null);
+        await expect(page.locator('#vaultLockScreen')).toBeHidden();
+        expect(await page.evaluate(() => sessionStorage.getItem('__fake_keystore'))).toBeNull();
+        expect(await page.evaluate(() => window.App.history.length)).toBe(0);
+    });
+
+    test('49. Reminders: off for new users, asked only by the switch, private on the lock screen', async ({page}) => {
+        await fakeAndroid(page);
+        await page.goto('/');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        // A new user finishes the first start.
+        await page.locator('#onbNextBtn').click();
+        await page.locator('[data-madhhab="hanafi"]').click();
+        await page.locator('#onbNextBtn').click();
+        await page.locator('#onbNextBtn').click();
+        await page.waitForFunction(() => window.App.fastingReminderEnabled !== undefined);
+        expect(await page.evaluate(() => window.App.fastingReminderEnabled)).toBe(false);
+
+        // A missed fast: no permission question, nothing on the lock screen.
+        await page.locator('button[data-tab="fasting"]').click();
+        await page.locator('#btnMissedAdd').click();
+        await page.locator('#btnMissedAdd').click();
+        await expect(page.locator('#totalMissed')).toHaveText('2');
+        let calls = await page.evaluate(() => window.__notifs);
+        expect(calls.requested).toBe(0);
+        expect(calls.scheduled).toEqual([]);
+
+        // The switch asks once, then sets a reminder with no number and no subject.
+        await page.locator('button[data-tab="settings"]').click();
+        await page.locator('#fastingReminderToggle + div').click();
+        await page.waitForFunction(() => window.__notifs.scheduled.some((n) => n.id === 2));
+        calls = await page.evaluate(() => window.__notifs);
+        expect(calls.requested).toBe(1);
+        const weekly = calls.scheduled.find((n) => n.id === 2);
+        expect(`${weekly.title} ${weekly.body}`).not.toMatch(/\d/);
+        expect(`${weekly.title} ${weekly.body}`).not.toMatch(/fast|ramadan/i);
+
+        // Turning the daily one on and off leaves the weekly one alone.
+        const weeklyCancelsBefore = calls.cancelled.filter((id) => id === 2).length;
+        await page.locator('#reminderToggle + div').click();
+        await page.waitForFunction(() => window.__notifs.scheduled.some((n) => n.id === 1));
+        await page.locator('#reminderToggle + div').click();
+        await page.waitForTimeout(300);
+        calls = await page.evaluate(() => window.__notifs);
+        const lastCancel = calls.cancelled[calls.cancelled.length - 1];
+        expect(lastCancel).toBe(1);
+        expect(calls.cancelled.filter((id) => id === 2).length).toBe(weeklyCancelsBefore);
+    });
+
+    test('50. Users from before 3.0 keep the weekly reminder, with the new private text', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
+        await page.goto('/');
+        await page.waitForFunction(() => window.App && window.calculateStats);
+        await page.evaluate(async () => {
+            const {TaharaDB} = await import('./db.js');
+            await TaharaDB.setMany({fasting: {missed: 3, paid: 1}}, {force: true});
+            localStorage.removeItem('tahara_fasting_reminder');
+        });
+        await page.reload();
+        await page.waitForFunction(() => window.__notifs.scheduled.some((n) => n.id === 2));
+        const calls = await page.evaluate(() => window.__notifs);
+        expect(await page.evaluate(() => localStorage.getItem('tahara_fasting_reminder'))).toBe('true');
+        expect(calls.requested).toBe(0);
+        const weekly = calls.scheduled.find((n) => n.id === 2);
+        expect(weekly.body).not.toMatch(/\d/);
+    });
+
+    test('51. Without notification permission, nothing asks and nothing is set', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            localStorage.setItem('__notif_permission', 'denied');
+        });
+        await page.goto('/');
+        await page.locator('button[data-tab="fasting"]').click();
+        await page.locator('#btnMissedAdd').click();
+        await expect(page.locator('#totalMissed')).toHaveText('1');
+        await page.waitForTimeout(500);
+        const calls = await page.evaluate(() => window.__notifs);
+        expect(calls.requested).toBe(0);
+        expect(calls.scheduled).toEqual([]);
     });
 });

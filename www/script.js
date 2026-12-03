@@ -4,6 +4,7 @@ import {TaharaCrypto} from './crypto.js';
 import {FiqhRules} from './rules.js';
 import {normalizeBackupData} from './backup.js';
 import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from './constants.js';
+import {agoParts, checkEntryTime, dayWord, entryTimeLimits, localDateTime, pickerValues} from './entry-time.js';
 
 (() => {
     // ==========================================
@@ -14,7 +15,12 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         defaultStrings: BUILTIN_FALLBACK_STRINGS,
         currentLang: localStorage.getItem("tahara_userLang") || (['ar', 'fr', 'es', 'it'].includes(navigator.language.split('-')[0]) ? navigator.language.split('-')[0] : 'en'),
         isDark: localStorage.getItem("tahara_darkMode") === "true",
-        madhhab: localStorage.getItem("tahara_madhhab") || "hanafi",
+        // "none" = "I am not sure": the days are tracked, no school's limits are shown.
+        // Users who never chose (before 3.0) keep Hanafi, as before.
+        madhhab: (() => {
+            const saved = localStorage.getItem("tahara_madhhab");
+            return saved === "none" || FiqhRules[saved] ? saved : "hanafi";
+        })(),
         habitDays: parseInt(localStorage.getItem("tahara_habitDays")) || 6,
         status: "purity",
         lastChanged: new Date().toISOString(),
@@ -45,7 +51,10 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
 
     window.App = App;
 
-    const getRules = () => FiqhRules[App.madhhab].rules;
+    // No rules when no school is chosen: the engine then shows no school limit.
+    const getRules = () => FiqhRules[App.madhhab]?.rules || null;
+    // Read once at start: was the app already set up before this run?
+    const startedOnboarded = localStorage.getItem("tahara_onboarded") === "true";
     const isNativePlatform = () => !!(window.Capacitor && window.Capacitor.isNativePlatform());
 
     let cachedDescText = null;
@@ -107,33 +116,9 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             }
         },
 
-        async _webAuthnRegister() {
-            const challenge = new Uint8Array(32);
-            window.crypto.getRandomValues(challenge);
-            const credential = await navigator.credentials.create({
-                publicKey: {
-                    challenge,
-                    rp: { name: "Tahara" },
-                    user: {
-                        id: Uint8Array.from("tahara-user", c => c.charCodeAt(0)),
-                        name: "user@tahara.local",
-                        displayName: "Tahara Owner"
-                    },
-                    pubKeyCredParams: [{ alg: -7, type: "public-key" }],
-                    authenticatorSelection: {
-                        authenticatorAttachment: "platform",
-                        userVerification: "required"
-                    },
-                    timeout: 60000
-                }
-            });
-            if (credential) {
-                localStorage.setItem(WEBAUTHN_ID_KEY, btoa(String.fromCharCode(...new Uint8Array(credential.rawId))));
-                return true;
-            }
-            return false;
-        },
-
+        // Used only by website users who turned the vault on before 3.0: they can still
+        // unlock it and turn it off. A new vault can only be made in the Android app,
+        // because a website keeps the key next to the data.
         async _webAuthnVerify() {
             const storedIdBase64 = localStorage.getItem(WEBAUTHN_ID_KEY);
             if (!storedIdBase64) return false;
@@ -203,6 +188,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             runDataMigrations().then(() => {
                 updateStatusUI();
                 renderCalendar();
+                NotificationManager.refresh();
                 if (el("view-history") && !el("view-history").classList.contains("hidden")) {
                     renderFullInsights();
                 }
@@ -224,14 +210,13 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
                         reason: S("section_vault"),
                         title: S("vault_toggle")
                     });
-                } else if (window.PublicKeyCredential) {
-                    if (enabled) {
-                        const success = await this._webAuthnRegister();
-                        if (!success) throw new Error("Registration failed");
-                    } else {
-                        const success = await this._webAuthnVerify();
-                        if (!success) throw new Error("Verification failed");
-                    }
+                } else if (enabled) {
+                    el("vaultToggle").checked = false;
+                    updateSettingsUI();
+                    return;
+                } else if (window.PublicKeyCredential && localStorage.getItem(WEBAUTHN_ID_KEY)) {
+                    const success = await this._webAuthnVerify();
+                    if (!success) throw new Error("Verification failed");
                 }
 
                 if (enabled) {
@@ -290,6 +275,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
                     App.vaultEnabled = false;
                     await forgetVaultKey();
                     showToast("toast_vault_disabled", "neutral");
+                    updateSettingsUI();
                 }
             } catch (e) {
                 console.error("Toggle Vault Error:", e);
@@ -301,34 +287,39 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         },
 
         async panicWipe() {
-            showConfirmModal("vault_panic_btn", "clear_confirm", "clear_data", async () => {
-                // 1. Destroy IndexedDB
-                let dbDeleted = false;
-                try {
-                    dbDeleted = await TaharaDB.deleteDatabase();
-                } catch (e) {
-                    dbDeleted = false;
-                }
-                if (!dbDeleted) {
-                    // Fallback path for blocked delete requests (e.g., stale open connection in another context).
-                    await TaharaDB.init();
-                    await TaharaDB.clearAll();
-                }
-                
-                // 2. Clear Secure Storage
-                if (window.Capacitor && window.Capacitor.isNativePlatform()) {
-                    const { NativeBiometric } = Capacitor.Plugins;
-                    try {
-                        await NativeBiometric.deleteCredentials({ server: VAULT_KEY_ALIAS });
-                    } catch(e) {}
-                }
-                
-                // 3. Clear all LocalStorage
-                localStorage.clear();
-                
-                // 4. Force reload to Onboarding
-                window.location.href = window.location.pathname;
+            // Two confirmations: this deletes everything and cannot be undone.
+            showConfirmModal("vault_panic_btn", "clear_confirm", "clear_data", () => {
+                showConfirmModal("wipe_title", "wipe_confirm", "btn_erase", () => this.wipeEverything());
             });
+        },
+
+        async wipeEverything() {
+            // 1. Destroy IndexedDB
+            let dbDeleted = false;
+            try {
+                dbDeleted = await TaharaDB.deleteDatabase();
+            } catch (e) {
+                dbDeleted = false;
+            }
+            if (!dbDeleted) {
+                // Fallback path for blocked delete requests (e.g., stale open connection in another context).
+                await TaharaDB.init();
+                await TaharaDB.clearAll();
+            }
+            
+            // 2. Clear Secure Storage
+            if (window.Capacitor && window.Capacitor.isNativePlatform()) {
+                const { NativeBiometric } = Capacitor.Plugins;
+                try {
+                    await NativeBiometric.deleteCredentials({ server: VAULT_KEY_ALIAS });
+                } catch(e) {}
+            }
+            
+            // 3. Clear all LocalStorage
+            localStorage.clear();
+            
+            // 4. Force reload to Onboarding
+            window.location.href = window.location.pathname;
         }
     };
 
@@ -694,13 +685,22 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
 
         const vaultToggle = el("vaultToggle");
         if (vaultToggle) vaultToggle.checked = App.vaultEnabled;
-        const vaultNativeHint = el("vaultNativeHint");
-        const vaultWebWarning = el("vaultWebWarning");
-        const vaultRecommendNative = el("vaultRecommendNative");
+        // The vault is made only in the Android app. On the website, someone who turned it
+        // on before 3.0 still sees the switch, to keep it or turn it off.
         const nativeRuntime = isNativePlatform();
-        if (vaultNativeHint) vaultNativeHint.classList.toggle("hidden", !nativeRuntime);
-        if (vaultWebWarning) vaultWebWarning.classList.toggle("hidden", nativeRuntime);
-        if (vaultRecommendNative) vaultRecommendNative.classList.toggle("hidden", nativeRuntime);
+        const showSwitch = nativeRuntime || App.vaultEnabled;
+        el("vaultToggleRow")?.classList.toggle("hidden", !showSwitch);
+        el("vaultNativeInfo")?.classList.toggle("hidden", !nativeRuntime);
+        el("vaultWebOnly")?.classList.toggle("hidden", showSwitch);
+        el("vaultWebOn")?.classList.toggle("hidden", nativeRuntime || !App.vaultEnabled);
+
+        const madhhabSelect = el("madhhabSelect");
+        if (madhhabSelect) madhhabSelect.value = App.madhhab;
+        const madhhabSource = el("madhhabSource");
+        if (madhhabSource) {
+            const rules = FiqhRules[App.madhhab];
+            madhhabSource.textContent = rules ? `${S("fiqh_source_label")} ${S(rules.sourceKey)}` : "";
+        }
 
         // Maliki Habit Input Visibility
         const habitContainer = el("habitContainer");
@@ -760,8 +760,33 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             App.reminderEnabled = localStorage.getItem("tahara_reminder_enabled") === "true";
             App.reminderTime = localStorage.getItem("tahara_reminder_time") || "20:00";
 
-            // Default to true. It will ONLY trigger if debt > 0 anyway.
-            App.fastingReminderEnabled = localStorage.getItem("tahara_fasting_reminder") !== "false";
+            // Off for new users. Users from before 3.0 who never touched the switch had it
+            // on by default: they keep it on.
+            if (localStorage.getItem("tahara_fasting_reminder") === null) {
+                localStorage.setItem("tahara_fasting_reminder", startedOnboarded ? "true" : "false");
+            }
+            App.fastingReminderEnabled = localStorage.getItem("tahara_fasting_reminder") === "true";
+        },
+
+        // Whether notifications are allowed, without asking. Only a switch the user turns on
+        // asks for permission, never a reminder being set up in the background.
+        async hasPermission() {
+            if (!isNativePlatform()) return false;
+            try {
+                const {LocalNotifications} = Capacitor.Plugins;
+                const status = await LocalNotifications.checkPermissions();
+                return status.display === 'granted';
+            } catch (e) {
+                return false;
+            }
+        },
+
+        // Sets up both reminders again, so their text is always the current one.
+        async refresh() {
+            if (App.reminderEnabled === undefined) return; // init() has not run yet
+            if (!isNativePlatform() || !(await this.hasPermission())) return;
+            await this.scheduleDaily();
+            if (!App.vaultLocked) await this.scheduleFastingReminder();
         },
 
         async requestPermission() {
@@ -777,10 +802,11 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         },
 
         async scheduleDaily() {
-            if (!App.reminderEnabled) return this.cancelAll();
+            if (!App.reminderEnabled) return this.cancelDaily();
             const [hours, minutes] = App.reminderTime.split(':').map(Number);
             if (typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform()) {
                 const {LocalNotifications} = Capacitor.Plugins;
+                if (!(await this.hasPermission())) return;
                 await LocalNotifications.cancel({notifications: [{id: 1}]});
                 await LocalNotifications.schedule({
                     notifications: [{
@@ -805,15 +831,14 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
 
             if (typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform()) {
                 const {LocalNotifications} = Capacitor.Plugins;
+                if (!(await this.hasPermission())) return;
                 await LocalNotifications.cancel({notifications: [{id: 2}]}); // Clear old one
 
-                let bodyText = S("notif_fasting_body");
-                bodyText = bodyText.replace('%d', debt); // Inject the real number dynamically!
-
+                // Shown on the lock screen: it never says what it is about, nor a number.
                 await LocalNotifications.schedule({
                     notifications: [{
                         title: S("notif_fasting_title"),
-                        body: bodyText,
+                        body: S("notif_fasting_body"),
                         id: 2,
                         // Capacitor Weekday: 1 = Sunday, 2 = Monday, 7 = Saturday
                         // Scheduled for Sunday at 6:00 PM (18:00)
@@ -831,10 +856,11 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             }
         },
 
-        async cancelAll() {
+        // Only the daily one: turning it off must not stop the fasting reminder.
+        async cancelDaily() {
             if (typeof Capacitor !== 'undefined' && Capacitor.isNativePlatform()) {
                 const {LocalNotifications} = Capacitor.Plugins;
-                await LocalNotifications.cancel({notifications: [{id: 1}, {id: 2}]});
+                await LocalNotifications.cancel({notifications: [{id: 1}]});
             }
         },
 
@@ -877,11 +903,11 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             const emptyAverages = S("empty_averages");
             if (el("avgCycleText")) {
                 el("avgCycleText").textContent = emptyAverages;
-                el("avgCycleText").className = "text-[10px] font-normal text-rose-400/70 dark:text-rose-300/60";
+                el("avgCycleText").className = "text-xs font-normal text-rose-400/70 dark:text-rose-300/60";
             }
             if (el("avgPurityText")) {
                 el("avgPurityText").textContent = emptyAverages;
-                el("avgPurityText").className = "text-[10px] font-normal text-amber-600/70 dark:text-amber-400/60";
+                el("avgPurityText").className = "text-xs font-normal text-amber-600/70 dark:text-amber-400/60";
             }
             if (el("nextPeriodText")) el("nextPeriodText").innerText = "--";
         } else {
@@ -1054,12 +1080,31 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             if (isSelected) borderClass = "ring-2 ring-slate-400 dark:ring-slate-500 z-20 scale-105";
             if (isToday) borderClass = "ring-2 ring-amber-500 font-black z-30 scale-110";
 
-            const dayEl = document.createElement("div");
-            dayEl.className = `relative h-8 w-8 flex items-center justify-center text-[12px] rounded-full mx-auto mb-1 transition-all ${cursorClass} ${bgClass} ${textClass} ${borderClass}`;
+            // A real button, so screen readers and keyboards can use it.
+            const dayEl = document.createElement("button");
+            dayEl.type = "button";
+            dayEl.className = `relative h-9 w-9 flex items-center justify-center text-[13px] rounded-full mx-auto mb-1 transition-all ${cursorClass} ${bgClass} ${textClass} ${borderClass}`;
             dayEl.textContent = String(day);
-            if (!isFuture) dayEl.setAttribute("data-date", dateKey);
-            if (App.dailyLogs[dateKey] && App.dailyLogs[dateKey].length > 0) {
-                const dot = document.createElement("div");
+            const hasLog = App.dailyLogs[dateKey] && App.dailyLogs[dateKey].length > 0;
+            const dayState = isFuture ? (isPredicted ? S("next_period") : "")
+                : hasTransition ? S("status_change")
+                    : endState === 'hayd' ? S("status_hayd") : S("status_purity");
+            const label = [
+                currentDayDate.toLocaleDateString(App.currentLang, {weekday: 'long', day: 'numeric', month: 'long'}),
+                dayState,
+                hasLog ? S("log_title") : ""
+            ].filter(Boolean).join(", ");
+            dayEl.setAttribute("aria-label", label);
+            if (isToday) dayEl.setAttribute("aria-current", "date");
+            if (isFuture) {
+                dayEl.disabled = true;
+            } else {
+                dayEl.setAttribute("data-date", dateKey);
+                dayEl.setAttribute("aria-pressed", String(isSelected));
+            }
+            if (hasLog) {
+                const dot = document.createElement("span");
+                dot.setAttribute("aria-hidden", "true");
                 dot.className = "absolute bottom-1 w-1 h-1 rounded-full bg-slate-400 dark:bg-slate-400";
                 dayEl.appendChild(dot);
             }
@@ -1101,7 +1146,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
 
         const createTag = (key) => {
             const isActive = activeLogs.includes(key);
-            const baseClass = "px-3 py-1.5 rounded-full text-[10px] font-bold transition-all border";
+            const baseClass = "px-3 py-1.5 rounded-full text-xs font-bold transition-all border";
             const activeClass = "bg-rose-500 text-white border-rose-500 shadow-sm";
             const inactiveClass = "bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 border-slate-100 dark:border-white/10 hover:border-rose-300";
             const btn = document.createElement("button");
@@ -1226,21 +1271,32 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             left.appendChild(status);
 
             const when = document.createElement("span");
-            when.className = "text-[10px] text-slate-400 font-medium";
+            when.className = "text-xs text-slate-500 dark:text-slate-400 font-medium";
             when.textContent = formatDateTime(entry.time);
             left.appendChild(when);
 
-            const delBtn = document.createElement("button");
-            delBtn.className = "w-8 h-8 flex items-center justify-center rounded-full hover:bg-rose-100 dark:hover:bg-rose-900/40 text-slate-300 hover:text-rose-500 transition-all";
-            delBtn.setAttribute("data-delete-index", String(index));
-
-            const icon = document.createElement("span");
-            icon.className = "text-lg";
-            icon.textContent = "🗑️";
-            delBtn.appendChild(icon);
+            // Two labelled buttons, 44 px: change the time, or delete.
+            const entryName = `${label}, ${formatDateTime(entry.time)}`;
+            const makeButton = (attr, iconText, ariaKey) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "w-11 h-11 flex items-center justify-center rounded-full bg-white/70 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-300 hover:text-rose-500 transition-all";
+                btn.setAttribute(attr, String(index));
+                btn.setAttribute("aria-label", S(ariaKey).replace("%entry%", entryName));
+                const icon = document.createElement("span");
+                icon.setAttribute("aria-hidden", "true");
+                icon.className = "text-base";
+                icon.textContent = iconText;
+                btn.appendChild(icon);
+                return btn;
+            };
+            const buttons = document.createElement("div");
+            buttons.className = "flex gap-2 shrink-0";
+            buttons.appendChild(makeButton("data-edit-index", "✎", "aria_change_time"));
+            buttons.appendChild(makeButton("data-delete-index", "🗑️", "aria_delete_entry"));
 
             row.appendChild(left);
-            row.appendChild(delBtn);
+            row.appendChild(buttons);
             fragment.appendChild(row);
         });
         fullList.replaceChildren(fragment);
@@ -1293,13 +1349,14 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         updateLiveCounter();
     }
 
-    async function applyStatusToggle() {
+    // time: when the change happened (now, or earlier when chosen in the time sheet).
+    async function applyStatusToggle(time = new Date()) {
         // History and status are saved together: they can never disagree after a crash.
         const saved = await commitChange([STORES.HISTORY, STORES.STATUS], () => {
             App.status = App.status === "purity" ? "hayd" : "purity";
-            App.lastChanged = new Date().toISOString();
-            App.history.unshift({status: App.status, time: App.lastChanged});
+            App.history.unshift({status: App.status, time: time.toISOString()});
             App.history.sort((a, b) => new Date(b.time) - new Date(a.time));
+            App.lastChanged = App.history[0].time;
         });
         syncStatusStateUI({includeHistory: true});
         if (!saved) return;
@@ -1308,14 +1365,14 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         showToast("toast_status_saved", "success");
     }
 
-    async function toggleStatus() {
+    async function toggleStatus(time) {
         pendingStatusToggleOps++;
         App.pendingStatusOps = pendingStatusToggleOps;
         setMainActionBusy(true);
 
         const run = async () => {
             try {
-                await applyStatusToggle();
+                await applyStatusToggle(time instanceof Date ? time : undefined);
                 const historyTabBtn = document.querySelector('[data-tab="history"]');
                 if (historyTabBtn) {
                     historyTabBtn.classList.add('animate-bounce', 'text-rose-500');
@@ -1355,6 +1412,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
                 actionBtn.innerText = S("btn_start_flow");
                 actionBtn.style.background = "#fb7185";
             }
+            setEarlierButton("btn_started_earlier", "text-rose-500", "dark:text-rose-300");
             if (orb) orb.classList.remove("status-hayd-pulse");
         } else {
             if (statusText) {
@@ -1365,6 +1423,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
                 actionBtn.innerText = S("btn_end_flow");
                 actionBtn.style.background = "#10b981";
             }
+            setEarlierButton("btn_ended_earlier", "text-emerald-600", "dark:text-emerald-300");
             if (orb) orb.classList.add("status-hayd-pulse");
         }
         updateFastingUI();
@@ -1382,6 +1441,132 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         }
     }
 
+
+    function setEarlierButton(textKey, ...colorClasses) {
+        const btn = el("earlierBtn");
+        if (!btn) return;
+        btn.textContent = S(textKey);
+        btn.classList.remove("text-rose-500", "dark:text-rose-300", "text-emerald-600", "dark:text-emerald-300");
+        btn.classList.add(...colorClasses);
+    }
+
+    // ==========================================
+    // TIME SHEET: log a change that happened earlier, or change the time of an entry
+    // ==========================================
+    let timeSheetIndex = null; // -1 = a new entry, otherwise the index in App.history
+    const SUMMARY_OK = ["bg-amber-50", "border-amber-200", "text-amber-800", "dark:bg-amber-900/20", "dark:border-amber-900/40", "dark:text-amber-100"];
+    const SUMMARY_ERROR = ["bg-rose-50", "border-rose-200", "text-rose-700", "dark:bg-rose-900/20", "dark:border-rose-900/40", "dark:text-rose-100"];
+
+    function entryStatusFor(index) {
+        if (index === -1) return App.status === "purity" ? "hayd" : "purity";
+        return App.history[index]?.status;
+    }
+
+    function formatWhen(date) {
+        const time = date.toLocaleTimeString(App.currentLang, {hour: 'numeric', minute: '2-digit'});
+        const word = dayWord(date, new Date());
+        if (word === 'today') return S("when_today").replace("%time%", time);
+        if (word === 'yesterday') return S("when_yesterday").replace("%time%", time);
+        const day = date.toLocaleDateString(App.currentLang, {weekday: 'short', day: 'numeric', month: 'short'});
+        return S("when_on").replace("%date%", day).replace("%time%", time);
+    }
+
+    function formatAgo(date) {
+        const {value, unit} = agoParts(date, new Date());
+        try {
+            return new Intl.RelativeTimeFormat(App.currentLang, {numeric: 'always'}).format(-value, unit);
+        } catch {
+            return "";
+        }
+    }
+
+    function readTimeSheet() {
+        const date = localDateTime(el("timeSheetDate").value, el("timeSheetTime").value);
+        const limits = entryTimeLimits(App.history, timeSheetIndex, new Date());
+        return {date, limits, result: checkEntryTime(date, limits)};
+    }
+
+    // Says the chosen time back in plain words, or why it cannot be saved.
+    function updateTimeSheetSummary() {
+        if (timeSheetIndex === null) return;
+        const {date, limits, result} = readTimeSheet();
+        let text;
+        if (result === 'ok') {
+            const key = entryStatusFor(timeSheetIndex) === 'hayd' ? "when_sum_hayd" : "when_sum_purity";
+            text = S(key).replace("%when%", formatWhen(date)).replace("%ago%", formatAgo(date));
+        } else if (result === 'future') {
+            text = S("when_err_future");
+        } else if (result === 'too_early') {
+            text = S("when_err_before").replace("%time%", formatDateTime(limits.min));
+        } else if (result === 'too_late') {
+            text = S("when_err_after").replace("%time%", formatDateTime(limits.max));
+        } else {
+            text = S("when_err_empty");
+        }
+        const summary = el("timeSheetSummary");
+        summary.textContent = text;
+        summary.classList.remove(...SUMMARY_OK, ...SUMMARY_ERROR);
+        summary.classList.add(...(result === 'ok' ? SUMMARY_OK : SUMMARY_ERROR));
+        el("timeSheetSave").disabled = result !== 'ok';
+    }
+
+    function openTimeSheet(index) {
+        if (index !== -1 && !App.history[index]) return;
+        timeSheetIndex = index;
+        const isNew = index === -1;
+        const status = entryStatusFor(index);
+        el("timeSheetTitle").textContent = isNew
+            ? S(status === 'hayd' ? "when_title_hayd" : "when_title_purity")
+            : S("when_title_edit");
+        el("timeSheetDesc").textContent = isNew
+            ? S("when_desc_new")
+            : S("when_desc_edit")
+                .replace("%status%", S(status === 'hayd' ? "status_hayd" : "status_purity"))
+                .replace("%time%", formatDateTime(App.history[index].time));
+
+        const values = pickerValues(isNew ? new Date() : new Date(App.history[index].time));
+        const dateInput = el("timeSheetDate");
+        dateInput.value = values.date;
+        el("timeSheetTime").value = values.time;
+        const limits = entryTimeLimits(App.history, index, new Date());
+        dateInput.max = pickerValues(limits.max).date;
+        if (limits.min) dateInput.min = pickerValues(limits.min).date;
+        else dateInput.removeAttribute("min");
+
+        el("timeSheet").classList.remove("hidden");
+        updateTimeSheetSummary();
+        el("timeSheetTitle").setAttribute("tabindex", "-1");
+        el("timeSheetTitle").focus();
+    }
+
+    function closeTimeSheet() {
+        timeSheetIndex = null;
+        el("timeSheet")?.classList.add("hidden");
+    }
+
+    async function saveTimeSheet() {
+        const index = timeSheetIndex;
+        if (index === null) return;
+        // Checked again against the data as it is now.
+        const {date, result} = readTimeSheet();
+        if (result !== 'ok') {
+            updateTimeSheetSummary();
+            return;
+        }
+        closeTimeSheet();
+        if (index === -1) {
+            await toggleStatus(date);
+            return;
+        }
+        const saved = await commitChange([STORES.HISTORY, STORES.STATUS], () => {
+            App.history[index].time = date.toISOString();
+            App.history.sort((a, b) => new Date(b.time) - new Date(a.time));
+            App.status = App.history[0].status;
+            App.lastChanged = App.history[0].time;
+        });
+        syncStatusStateUI({includeHistory: true});
+        if (saved) showToast("toast_time_changed", "success");
+    }
 
     function updateFastingUI() {
         const remaining = App.fasting.missed - App.fasting.paid;
@@ -1546,7 +1731,8 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         const modal = document.createElement("div");
         modal.id = "customConfirmModal";
         modal.className = "fixed inset-0 flex items-center justify-center p-4 animate-fade-in";
-        modal.style.zIndex = "99999";
+        // Above the lock screen (100000): "Emergency Reset" asks from there.
+        modal.style.zIndex = "100001";
 
         const backdrop = document.createElement("div");
         backdrop.className = "absolute inset-0 bg-slate-900/60 backdrop-blur-sm modal-backdrop";
@@ -1753,30 +1939,6 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         }
     };
 
-    function deleteLastEntry() {
-        if (App.history.length === 0) return;
-
-        showConfirmModal(
-            "delete_title",
-            "delete_confirm",
-            "btn_delete",
-            async () => {
-                const saved = await commitChange([STORES.HISTORY, STORES.STATUS], () => {
-                    App.history.shift();
-                    if (App.history.length > 0) {
-                        App.status = App.history[0].status;
-                        App.lastChanged = App.history[0].time;
-                    } else {
-                        App.status = "purity";
-                        App.lastChanged = new Date().toISOString();
-                    }
-                });
-                syncStatusStateUI({includeHistory: true});
-                if (saved) showToast("toast_entry_deleted", "neutral");
-            }
-        );
-    }
-
     function clearAllData() {
         showConfirmModal(
             "clear_title",
@@ -1966,8 +2128,30 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
     // ==========================================
     let currentOnbStep = 1;
 
+    // The school is chosen by the user, never set silently.
+    function setMadhhab(value) {
+        if (value !== "none" && !FiqhRules[value]) return;
+        App.madhhab = value;
+        localStorage.setItem("tahara_madhhab", value);
+        updateSettingsUI();
+        updateStatusUI();
+        calculateStats();
+        renderCalendar();
+    }
+
+    // A school counts as chosen only once the user picked it (or picked it before).
+    const schoolChosen = () => localStorage.getItem("tahara_madhhab") !== null;
+
+    function markOnboardingSchool() {
+        document.querySelectorAll("#onbSchools [data-madhhab]").forEach((option) => {
+            const checked = schoolChosen() && option.getAttribute("data-madhhab") === App.madhhab;
+            option.setAttribute("aria-checked", String(checked));
+        });
+    }
+
     window.startOnboarding = () => {
         currentOnbStep = 1;
+        markOnboardingSchool();
         updateOnboardingUI();
         const modal = el("onboardingModal");
         if (modal) {
@@ -1978,22 +2162,28 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
     };
 
     window.nextOnboardingStep = () => {
+        if (currentOnbStep === 2 && !schoolChosen()) return;
         if (currentOnbStep < 3) {
             currentOnbStep++;
             updateOnboardingUI();
+            const title = document.querySelector(`#onb-step-${currentOnbStep} h2`);
+            if (title) {
+                title.setAttribute("tabindex", "-1");
+                title.focus();
+            }
         } else {
-            window.skipOnboarding();
+            finishOnboarding();
         }
     };
 
-    window.skipOnboarding = () => {
+    function finishOnboarding() {
         localStorage.setItem("tahara_onboarded", "true");
         const modal = el("onboardingModal");
         if (modal) {
             modal.classList.add("opacity-0");
             setTimeout(() => modal.classList.add("hidden"), APP_TIMINGS.ONBOARDING_HIDE_MS);
         }
-    };
+    }
 
     function updateOnboardingUI() {
         // Hide all steps
@@ -2014,14 +2204,13 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             }
         });
 
-        // Update button text with translation
+        // On the school step, "Next" waits for a choice.
+        const waiting = currentOnbStep === 2 && !schoolChosen();
+        el("onbChooseHint")?.classList.toggle("hidden", !waiting);
         const btn = el("onbNextBtn");
         if (btn) {
-            if (currentOnbStep === 3) {
-                btn.innerText = S("onb_start");
-            } else {
-                btn.innerText = S("onb_next");
-            }
+            btn.disabled = waiting;
+            btn.innerText = currentOnbStep === 3 ? S("onb_start") : S("onb_next");
         }
     }
 
@@ -2105,8 +2294,20 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             if (e) e.addEventListener('click', fn);
         };
 
-        bindClick("mainActionBtn", toggleStatus);
-        bindClick("undoBtn", deleteLastEntry);
+        // The lock screen is the first thing a vault user sees: its buttons work at once.
+        bindClick("vaultUnlockBtn", () => VaultManager.handleUnlock());
+        bindClick("vaultPanicBtn", () => VaultManager.panicWipe());
+        bindClick("mainActionBtn", () => toggleStatus());
+        bindClick("earlierBtn", () => openTimeSheet(-1));
+        bindClick("changeLastBtn", () => openTimeSheet(0));
+        bindClick("timeSheetSave", saveTimeSheet);
+        bindClick("timeSheetCancel", closeTimeSheet);
+        bindClick("timeSheetBackdrop", closeTimeSheet);
+        el("timeSheetDate")?.addEventListener("input", updateTimeSheetSummary);
+        el("timeSheetTime")?.addEventListener("input", updateTimeSheetSummary);
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && timeSheetIndex !== null) closeTimeSheet();
+        });
         bindClick("themeToggle", () => {
             App.isDark = !App.isDark;
             localStorage.setItem("tahara_darkMode", App.isDark);
@@ -2137,7 +2338,13 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
 
         // Overlays & Settings
         bindClick("btnDismissInstall", dismissInstall);
-        bindClick("btnSkipOnboarding", skipOnboarding);
+        el("onbSchools")?.addEventListener('click', (e) => {
+            const option = e.target.closest('[data-madhhab]');
+            if (!option) return;
+            setMadhhab(option.getAttribute('data-madhhab'));
+            markOnboardingSchool();
+            updateOnboardingUI();
+        });
         bindClick("onbNextBtn", nextOnboardingStep);
         bindClick("btnReplayOnboarding", startOnboarding);
 
@@ -2152,6 +2359,11 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         // Bind the delete buttons (Event Delegation)
         if (el("fullHistoryList")) {
             el("fullHistoryList").addEventListener('click', (e) => {
+                const editBtn = e.target.closest('[data-edit-index]');
+                if (editBtn) {
+                    openTimeSheet(parseInt(editBtn.getAttribute('data-edit-index')));
+                    return;
+                }
                 const btn = e.target.closest('[data-delete-index]');
                 if (btn) {
                     const index = parseInt(btn.getAttribute('data-delete-index'));
@@ -2193,23 +2405,13 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             const vaultToggle = el("vaultToggle");
             if (vaultToggle) vaultToggle.onchange = (e) => VaultManager.toggleVault(e.target.checked);
             
-            const vaultUnlockBtn = el("vaultUnlockBtn");
-            if (vaultUnlockBtn) vaultUnlockBtn.onclick = () => VaultManager.handleUnlock();
-            
-            const vaultPanicBtn = el("vaultPanicBtn");
-            if (vaultPanicBtn) vaultPanicBtn.onclick = () => VaultManager.panicWipe();
 
             // Madhhab Binding
             const madhhabSelect = el("madhhabSelect");
             if (madhhabSelect) {
                 madhhabSelect.value = App.madhhab;
                 madhhabSelect.onchange = (e) => {
-                    App.madhhab = e.target.value;
-                    localStorage.setItem("tahara_madhhab", App.madhhab);
-                    updateSettingsUI();
-                    updateStatusUI();
-                    calculateStats();
-                    renderCalendar();
+                    setMadhhab(e.target.value);
                     showToast("toast_rules_updated", "success");
                 };
             }
@@ -2258,6 +2460,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             }, APP_TIMINGS.LIVE_COUNTER_INTERVAL_MS);
 
             await NotificationManager.init();
+            NotificationManager.refresh();
             initNativeFeatures();
             updateSEO();
             checkVersion();
@@ -2319,7 +2522,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         const content = document.createElement("div");
         content.className = "flex flex-col";
         const appName = document.createElement("span");
-        appName.className = "text-[10px] uppercase tracking-widest opacity-70";
+        appName.className = "text-xs uppercase tracking-widest opacity-70";
         appName.textContent = S("app_title");
         const updateLabel = document.createElement("span");
         updateLabel.className = "text-xs font-bold";

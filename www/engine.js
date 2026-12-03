@@ -126,7 +126,8 @@ export const TaharaEngine = {
                 effectiveMaxMs = Math.min(15 * 24 * 60 * 60 * 1000, (habitDays + 3) * 24 * 60 * 60 * 1000);
             }
 
-            if (msDiff >= effectiveMaxMs) {
+            // No rules = no school chosen: never warn about a school's limit.
+            if (rules && msDiff >= effectiveMaxMs) {
                 ruleKey = rules?.warningKey || "msg_hayd_generic";
                 isWarning = true;
             } else if (rules && rules.minHaydMs > 0 && msDiff <= rules.minHaydMs) {
