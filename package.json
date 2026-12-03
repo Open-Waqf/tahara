@@ -1,6 +1,6 @@
 {
   "name": "tahara",
-  "version": "3.0",
+  "version": "3.0.1",
   "description": "Private Islamic Purity Tracker",
   "scripts": {
     "generate:sw-manifest": "node scripts/generate-sw-manifest.cjs",

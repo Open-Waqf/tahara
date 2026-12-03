@@ -1,4 +1,4 @@
-let CACHE_NAME = 'tahara-v3.0';
+let CACHE_NAME = 'tahara-v3.0.1';
 let ASSETS = [
     './',
     './index.html',
