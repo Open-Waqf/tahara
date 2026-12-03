@@ -6,18 +6,18 @@
     <meta http-equiv="Content-Security-Policy"
           content="default-src 'self'; script-src 'self'; connect-src 'self' capacitor://localhost http://localhost; worker-src 'self' blob:; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';">
     <meta name="viewport"
-          content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+          content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#fff1f2">
     <title>Tahara - Islamic Purity & Salah Tracker | طهارة</title>
     <meta name="description"
-          content="A private, offline-first Islamic Purity tracker. Manage your states of Hayd and Tuhr with certainty. No ads, no tracking, 100% private.">
+          content="A private, offline tracker for hayd and tuhr. It counts your days and shows the limits of your school, with their source. No ads, no tracking, 100% private.">
     <meta name="keywords"
           content="Tahara, Islamic Purity, Salah Tracker, Hayd, Tuhr, Ghusl, Fiqh, Muslim App, Private, Offline, طهارة, حيض, طهر">
     <meta property="og:title" content="Tahara: Private Islamic Purity Tracker">
     <meta property="og:description"
-          content="Track your purity states and Salah eligibility with total privacy. 100% Free & Open Source.">
+          content="Track your days of hayd and tuhr with total privacy. Free and open source.">
     <meta property="og:image" content="https://tahara.open-waqf.org/img/og-image.jpg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -25,10 +25,9 @@
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Tahara - Purity Tracker">
-    <meta name="twitter:description" content="Manage Purity & Prayer states privately. No data collection.">
+    <meta name="twitter:description" content="Track your days of hayd and tuhr privately. No data collection.">
     <meta name="twitter:image" content="https://tahara.open-waqf.org/img/og-image.jpg">
     <link rel="icon" type="image/png" href="./img/favicon-96x96.png" sizes="96x96">
-    <link rel="icon" type="image/svg+xml" href="./img/favicon.svg">
     <link rel="apple-touch-icon" sizes="180x180" href="./img/apple-touch-icon.png">
     <link rel="manifest" href="./manifest.json">
     <link rel="stylesheet" href="./compiled.css">
@@ -45,7 +44,7 @@
     <h1 class="text-2xl font-serif italic text-rose-400">طهارة</h1>
     <div class="flex items-center gap-4">
         <select id="langSelect" data-i18n-aria="aria_select_lang"
-                class="text-[10px] bg-transparent font-bold uppercase tracking-tighter outline-none cursor-pointer text-rose-400 dark:text-rose-200">
+                class="text-xs bg-transparent font-bold uppercase tracking-tighter outline-none cursor-pointer text-rose-400 dark:text-rose-200">
             <option value="ar" class="bg-white dark:bg-slate-900">AR</option>
             <option value="en" class="bg-white dark:bg-slate-900">EN</option>
             <option value="fr" class="bg-white dark:bg-slate-900">FR</option>
@@ -62,27 +61,29 @@
 <main id="mainContainer" class="flex-1 overflow-y-auto px-6 pb-6 pt-4 relative z-10 w-full sm:max-w-md sm:mx-auto">
     <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <div id="view-home" class="view-section flex flex-col items-center justify-center min-h-[60vh] animate-fade-in">
-        <div class="status-orb animate-fade-in mt-8">
-            <span class="text-[10px] uppercase tracking-[0.2em] text-rose-300 mb-2 font-bold"
+        <div class="status-orb animate-fade-in">
+            <span class="text-xs uppercase tracking-[0.2em] text-rose-300 mb-2 font-bold"
                   data-i18n="current_status">Today</span>
             <div id="current-state-text" class="text-3xl font-black text-rose-500">Purity</div>
             <div id="time-elapsed" class="mt-4 text-[11px] text-rose-400 font-medium tracking-wide">0d 0h 0m 0s</div>
         </div>
-        <p class="max-w-xs text-sm text-center text-slate-400 mt-8 mb-12" data-i18n="status_desc">You are eligible for
-            Prayer and Fasting.
-        </p>
-        <button class="action-btn" id="mainActionBtn">Mark Flow Started</button>
+        <div id="factCard" class="max-w-xs w-full text-center mt-2 mb-6">
+            <p id="factMain" class="text-base font-bold text-slate-700 dark:text-slate-100"></p>
+            <p id="factLimit" class="hidden text-sm text-slate-500 dark:text-slate-400 mt-1"></p>
+            <p id="factNote" class="hidden text-sm font-bold text-rose-600 dark:text-rose-300 mt-2"></p>
+        </div>
+        <button class="action-btn" id="mainActionBtn">Flow started now</button>
+        <button id="earlierBtn" type="button"
+                class="mt-2 px-4 py-3 text-sm font-bold underline underline-offset-4 text-rose-500 dark:text-rose-300">It started earlier</button>
 
         <div id="last-logged-info"
-             class="text-[10px] text-slate-400 mt-6 animate-fade-in hidden flex items-center gap-1.5">
+             class="text-xs text-slate-500 dark:text-slate-400 mt-4 animate-fade-in hidden flex items-center gap-1.5">
             <span data-i18n="last_logged">Last logged:</span>
-            <span id="last-logged-time" class="font-bold text-slate-500 dark:text-slate-300">--</span>
+            <span id="last-logged-time" class="font-bold text-slate-600 dark:text-slate-300">--</span>
+            <button id="changeLastBtn" type="button"
+                    class="px-2 py-3 font-bold underline underline-offset-4 text-rose-500 dark:text-rose-300"
+                    data-i18n="btn_change">Change</button>
         </div>
-
-        <button id="undoBtn"
-                class="mt-4 px-5 py-3 text-xs text-slate-400 border border-slate-200 rounded-full dark:border-rose-900/30 hover:text-rose-500 hover:bg-rose-50 transition-all">
-            ↩ <span data-i18n="delete_title">Undo</span>
-        </button>
     </div>
 
     <div id="view-calendar" class="view-section hidden animate-fade-in">
@@ -91,9 +92,9 @@
         <div class="grid grid-cols-2 gap-3 mb-6">
             <div class="bg-rose-50 dark:bg-rose-900/10 p-4 rounded-3xl text-center border border-rose-100 dark:border-rose-900/20">
                 <div class="flex items-center justify-center gap-1.5 mb-1">
-                    <span class="text-[10px] uppercase tracking-widest text-rose-400 font-bold" data-i18n="avg_cycle">Avg. Cycle</span>
+                    <span class="text-xs uppercase tracking-widest text-rose-400 font-bold" data-i18n="avg_cycle">Avg. Cycle</span>
                     <button id="btnInfoCycle" data-i18n-aria="aria_info_cycle"
-                            class="w-6 h-6 rounded-full border border-rose-200 dark:border-rose-800 text-rose-400 flex items-center justify-center text-[8px] font-bold hover:bg-rose-200">
+                            class="w-6 h-6 rounded-full border border-rose-200 dark:border-rose-800 text-rose-400 flex items-center justify-center text-xs font-bold hover:bg-rose-200">
                         ?
                     </button>
                 </div>
@@ -101,9 +102,9 @@
             </div>
             <div class="bg-amber-50 dark:bg-amber-900/10 p-4 rounded-3xl text-center border border-amber-100 dark:border-amber-900/20">
                 <div class="flex items-center justify-center gap-1.5 mb-1">
-                    <span class="text-[10px] uppercase tracking-widest text-amber-400 font-bold" data-i18n="avg_purity">Avg. Purity</span>
+                    <span class="text-xs uppercase tracking-widest text-amber-400 font-bold" data-i18n="avg_purity">Avg. Purity</span>
                     <button id="btnInfoPurity" data-i18n-aria="aria_info_purity"
-                            class="w-6 h-6 rounded-full border border-amber-200 dark:border-amber-800 text-amber-400 flex items-center justify-center text-[8px] font-bold hover:bg-amber-200">
+                            class="w-6 h-6 rounded-full border border-amber-200 dark:border-amber-800 text-amber-400 flex items-center justify-center text-xs font-bold hover:bg-amber-200">
                         ?
                     </button>
                 </div>
@@ -112,10 +113,10 @@
         </div>
 
         <div class="mb-6 bg-slate-50 dark:bg-white/5 p-4 rounded-3xl text-center border border-slate-100 dark:border-white/5">
-            <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-1"
+            <span class="block text-xs uppercase tracking-widest text-slate-400 font-bold mb-1"
                   data-i18n="next_period">Next Expected</span>
             <span id="nextPeriodText" class="text-lg font-bold text-slate-600 dark:text-slate-200">--</span>
-            <p class="text-[9px] text-slate-400 mt-1 leading-tight" data-i18n="prediction_disclaimer">Estimated based on your history. Not a fiqh determination.</p>
+            <p class="text-[11px] text-slate-400 mt-1 leading-tight" data-i18n="prediction_disclaimer">Estimated from your history. Not a fiqh ruling.</p>
         </div>
 
         <div id="calendar-container"
@@ -130,7 +131,7 @@
                         class="w-10 h-10 text-rose-400 font-bold p-2 flex items-center justify-center">❯
                 </button>
             </div>
-            <div id="calendarLegend" class="flex justify-center gap-4 mb-4 text-[9px] uppercase tracking-wider"></div>
+            <div id="calendarLegend" class="flex justify-center gap-4 mb-4 text-[11px] uppercase tracking-wider"></div>
             <div id="calendarWeekdays" class="grid grid-cols-7 mb-2 text-center"></div>
             <div id="calendarDays" class="grid grid-cols-7 gap-1 text-center"></div>
         </div>
@@ -142,13 +143,13 @@
                       data-i18n="log_title">Daily Log</span>
                 <span id="selectedDateText" class="text-xs font-mono text-rose-400"></span>
             </div>
-            <p class="text-[10px] uppercase text-slate-300 dark:text-slate-600 font-bold mb-2 tracking-wider" data-i18n="cat_mood">Mood</p>
+            <p class="text-xs uppercase text-slate-300 dark:text-slate-600 font-bold mb-2 tracking-wider" data-i18n="cat_mood">Mood</p>
             <div id="moodOptions" class="flex flex-wrap gap-2 mb-6"></div>
 
-            <p class="text-[10px] uppercase text-slate-300 dark:text-slate-600 font-bold mb-2 tracking-wider" data-i18n="cat_fiqh">Fiqh Details</p>
+            <p class="text-xs uppercase text-slate-300 dark:text-slate-600 font-bold mb-2 tracking-wider" data-i18n="cat_fiqh">Fiqh Details</p>
             <div id="fiqhOptions" class="flex flex-wrap gap-2 mb-6"></div>
 
-            <p class="text-[10px] uppercase text-slate-300 dark:text-slate-600 font-bold mb-2 tracking-wider" data-i18n="cat_wellbeing">General Wellbeing</p>
+            <p class="text-xs uppercase text-slate-300 dark:text-slate-600 font-bold mb-2 tracking-wider" data-i18n="cat_wellbeing">General Wellbeing</p>
             <div id="wellbeingOptions" class="flex flex-wrap gap-2"></div>
         </div>
     </div>
@@ -159,10 +160,10 @@
     <!-- Educational Reference Section -->
     <div class="bg-rose-50 dark:bg-rose-900/10 p-5 rounded-3xl border border-rose-100 dark:border-rose-900/20 mt-10 text-center">
         <h3 class="text-xs font-bold text-rose-600 dark:text-rose-400 mb-3 uppercase tracking-widest" data-i18n="health_reference_title">Health Guidelines Reference</h3>
-        <p class="text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed mb-4" data-i18n="health_reference_desc">
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-4" data-i18n="health_reference_desc">
             According to standard medical literature (e.g. WHO), typical menstrual cycles range from 21 to 35 days, with bleeding lasting 2 to 7 days.
         </p>
-        <p class="text-[9px] text-rose-400/80 font-medium italic" data-i18n="disclaimer_factual">
+        <p class="text-[11px] text-rose-400/80 font-medium italic" data-i18n="disclaimer_factual">
             This application calculates states based on the specific mathematical limits defined in cited classical texts. It is an educational tool and does not replace professional consultation.
         </p>
     </div>
@@ -178,7 +179,7 @@
                   class="hidden absolute top-6 end-6 w-3 h-3 bg-rose-500 rounded-full border-2 border-white dark:border-[#1a1617] animate-pulse"></span>
 
             <div class="flex flex-col items-center justify-center mb-8">
-                <span class="text-[10px] uppercase tracking-widest text-amber-600/60 dark:text-amber-400/60 mb-2 font-bold"
+                <span class="text-xs uppercase tracking-widest text-amber-600/60 dark:text-amber-400/60 mb-2 font-bold"
                       data-i18n="days_remaining">Remaining Debt</span>
                 <div class="text-7xl font-black text-amber-600 dark:text-amber-500 tracking-tighter" id="debtDisplay">
                     0
@@ -187,7 +188,7 @@
 
             <div class="grid grid-cols-2 gap-4">
                 <div class="text-center bg-white dark:bg-[#1a1617] p-4 rounded-3xl border border-rose-50 dark:border-rose-900/10 shadow-sm">
-                    <span class="block text-[10px] uppercase font-bold text-rose-400 mb-3" data-i18n="missed_fast">Missed</span>
+                    <span class="block text-xs uppercase font-bold text-rose-400 mb-3" data-i18n="missed_fast">Missed</span>
                     <div class="flex items-center justify-center gap-3">
                         <button id="btnMissedAdd" data-i18n-aria="aria_add_missed"
                                 class="w-10 h-10 bg-rose-50 dark:bg-rose-900/20 text-rose-500 rounded-full font-bold text-lg hover:bg-rose-100 transition-colors">
@@ -201,7 +202,7 @@
                     </div>
                 </div>
                 <div class="text-center bg-white dark:bg-[#1a1617] p-4 rounded-3xl border border-emerald-50 dark:border-emerald-900/10 shadow-sm">
-                    <span class="block text-[10px] uppercase font-bold text-emerald-500 mb-3" data-i18n="made_up_fast">Made Up</span>
+                    <span class="block text-xs uppercase font-bold text-emerald-500 mb-3" data-i18n="made_up_fast">Made Up</span>
                     <div class="flex items-center justify-center gap-3">
                         <button id="btnPaidAdd" data-i18n-aria="aria_add_paid"
                                 class="w-10 h-10 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-500 rounded-full font-bold text-lg hover:bg-emerald-100 transition-colors">
@@ -223,14 +224,15 @@
             data-i18n="tab_settings">Settings</h2>
 
         <div class="mb-6">
-            <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
+            <span class="block text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
                   data-i18n="section_fiqh">Fiqh Rules</span>
             <div class="bg-slate-50 dark:bg-white/5 rounded-3xl p-4 border border-slate-100 dark:border-white/5">
                 <div class="flex justify-between items-center">
                     <div>
                         <span class="text-sm font-bold text-slate-700 dark:text-slate-200 block"
                               data-i18n="madhhab_select">Calculation Method</span>
-                        <span class="text-[10px] text-slate-400" data-i18n="madhhab_desc">Select your school of jurisprudence.</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400 block" data-i18n="madhhab_desc">Select your school of jurisprudence.</span>
+
                     </div>
                     <select id="madhhabSelect"
                             class="bg-white dark:bg-[#1a1617] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-xs font-bold outline-none focus:border-rose-400">
@@ -238,13 +240,15 @@
                         <option value="shafi" data-i18n="madhhab_shafi">Shafi'i</option>
                         <option value="maliki" data-i18n="madhhab_maliki">Maliki</option>
                         <option value="hanbali" data-i18n="madhhab_hanbali">Hanbali</option>
+                        <option value="none" data-i18n="madhhab_none">I am not sure</option>
                     </select>
                 </div>
+                <p id="madhhabLimits" class="hidden text-sm text-slate-600 dark:text-slate-300 mt-3 whitespace-pre-line"></p>
                 <div id="habitContainer" class="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 hidden">
                     <div class="flex justify-between items-center">
                         <div>
                             <span class="text-sm font-bold text-slate-700 dark:text-slate-200 block" data-i18n="habit_label">Menstrual Habit</span>
-                            <span class="text-[10px] text-slate-400" data-i18n="habit_desc">Typical days of bleeding.</span>
+                            <span class="text-xs text-slate-400" data-i18n="habit_desc">Typical days of bleeding.</span>
                         </div>
                         <input type="number" id="habitInput" min="1" max="15" placeholder="6"
                                class="w-16 bg-white dark:bg-[#1a1617] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-sm font-bold outline-none focus:border-rose-400">
@@ -254,18 +258,18 @@
         </div>
 
         <div class="mb-6">
-            <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
+            <span class="block text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
                   data-i18n="section_notifications">Notifications</span>
             <div class="bg-slate-50 dark:bg-white/5 rounded-3xl p-4 border border-slate-100 dark:border-white/5">
                 <div class="flex justify-between items-center mb-2">
                     <div>
                         <span class="text-sm font-bold text-slate-700 dark:text-slate-200 block"
                               data-i18n="reminder_toggle">Daily Reminder</span>
-                        <span class="text-[10px] text-slate-400" data-i18n="reminder_desc">Get a local notification to log your daily wellness.</span>
+                        <span class="text-xs text-slate-400" data-i18n="reminder_desc">Get a local notification to log your daily wellness.</span>
                     </div>
                     <label class="relative inline-flex items-center cursor-pointer shrink-0">
                         <input type="checkbox" id="reminderToggle" class="sr-only peer">
-                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-rose-500"></div>
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-rose-500 peer-disabled:opacity-40"></div>
                     </label>
                 </div>
                 <div id="reminderTimeContainer"
@@ -278,40 +282,45 @@
                     <div>
                     <span class="text-sm font-bold text-slate-700 dark:text-slate-200 block"
                           data-i18n="fasting_reminder_toggle">Fasting Reminder</span>
-                        <span class="text-[10px] text-slate-400" data-i18n="fasting_reminder_desc">Weekly update if you have a debt.</span>
+                        <span class="text-xs text-slate-400" data-i18n="fasting_reminder_desc">Weekly update if you have a debt.</span>
                     </div>
                     <label class="relative inline-flex items-center cursor-pointer shrink-0">
                         <input type="checkbox" id="fastingReminderToggle" class="sr-only peer">
-                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-rose-500"></div>
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-rose-500 peer-disabled:opacity-40"></div>
                     </label>
                 </div>
+                <p id="remindersNote" class="text-xs text-slate-500 dark:text-slate-400 mt-4">The phone asks for permission when you turn one on. The note on the lock screen never says what it is about.</p>
             </div>
         </div>
 
         <div class="mb-6">
-            <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
+            <span class="block text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
                   data-i18n="section_vault">Privacy Vault</span>
             <div class="bg-slate-50 dark:bg-white/5 rounded-3xl p-4 border border-slate-100 dark:border-white/5">
-                <div class="flex justify-between items-center mb-2">
+                <div id="vaultToggleRow" class="flex justify-between items-center gap-3 mb-2">
                     <div>
                         <span class="text-sm font-bold text-slate-700 dark:text-slate-200 block"
-                              data-i18n="vault_toggle">Vault Mode</span>
-                        <span class="text-[10px] text-slate-400" data-i18n="vault_desc">Secure your data using your device's native security.</span>
+                              data-i18n="vault_toggle">Lock with fingerprint or face</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400" data-i18n="vault_desc">Encrypts your data. The app asks for your fingerprint or face each time you open it.</span>
                     </div>
                     <label class="relative inline-flex items-center cursor-pointer shrink-0">
                         <input type="checkbox" id="vaultToggle" class="sr-only peer">
                         <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-500"></div>
                     </label>
                 </div>
-                <p id="vaultNativeHint" class="text-[9px] text-emerald-500 mt-2 font-medium hidden" data-i18n="vault_native_hint">Native app mode stores keys in secure device storage.</p>
-                <p id="vaultWebWarning" class="text-[9px] text-amber-500 mt-2 font-medium hidden" data-i18n="vault_web_warning">Web mode keeps encrypted key material in browser storage on this device.</p>
-                <p id="vaultRecommendNative" class="text-[9px] text-slate-500 mt-2 hidden" data-i18n="vault_recommend_native">For strongest protection, use the native app with device biometrics enabled.</p>
-                <p class="text-[9px] text-rose-400 mt-2 font-medium" data-i18n="vault_warning"> Lost PINs cannot be recovered; data will be lost.</p>
+                <div id="vaultNativeInfo">
+                    <p class="text-sm text-rose-600 dark:text-rose-300 mt-2" data-i18n="vault_warning">Export a backup first. If the sensor stops working and you have no backup, your data cannot be opened.</p>
+                    <button id="vaultBackupBtn" type="button"
+                            class="w-full mt-3 py-3 rounded-full bg-white dark:bg-[#1a1617] border border-slate-200 dark:border-white/10 text-sm font-bold text-slate-600 dark:text-slate-300"
+                            data-i18n="btn_backup">Backup Data</button>
+                </div>
+                <p id="vaultWebOnly" class="hidden text-sm text-slate-600 dark:text-slate-300" data-i18n="vault_web_only">Only in the Android app. A website cannot keep a key safe, so the vault is not offered here. Your data still stays only in this browser.</p>
+                <p id="vaultWebOn" class="hidden text-xs text-slate-500 dark:text-slate-400 mt-2" data-i18n="vault_web_on">You can keep the vault on or turn it off. It cannot be turned on again on the website.</p>
             </div>
         </div>
 
         <div class="mb-6">
-            <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
+            <span class="block text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
                   data-i18n="section_data">Data</span>
             <div class="bg-slate-50 dark:bg-white/5 rounded-3xl border border-slate-100 dark:border-white/5 overflow-hidden flex flex-col">
                 <button id="settingsBackupBtn"
@@ -324,7 +333,7 @@
                     <span class="text-sm font-bold text-slate-600 dark:text-slate-300" data-i18n="btn_restore">Restore Data</span>
                 </button>
                 <p id="importLimitHint"
-                   class="px-4 py-2 text-[10px] text-slate-400 border-b border-slate-100 dark:border-white/5"
+                   class="px-4 py-2 text-xs text-slate-400 border-b border-slate-100 dark:border-white/5"
                    data-i18n="import_limit_hint">Max import size: %size%</p>
                 <button id="settingsResetBtn"
                         class="flex items-center justify-between p-4 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors text-left">
@@ -341,7 +350,7 @@
                     <div class="text-left">
                         <p class="text-sm font-bold text-slate-700 dark:text-slate-200"
                            data-i18n="settings_diagnostic_title">Export Diagnostics</p>
-                        <p class="text-[10px] text-slate-400" data-i18n="settings_diagnostic_desc">Technical logs for
+                        <p class="text-xs text-slate-400" data-i18n="settings_diagnostic_desc">Technical logs for
                             troubleshooting.</p>
                     </div>
                 </div>
@@ -349,7 +358,7 @@
         </div>
 
         <div class="mb-8">
-            <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
+            <span class="block text-xs uppercase tracking-widest text-slate-400 font-bold mb-3 px-2"
                   data-i18n="section_about">About</span>
             <div class="bg-slate-50 dark:bg-white/5 rounded-3xl border border-slate-100 dark:border-white/5 overflow-hidden flex flex-col">
                 <button id="btnReplayOnboarding"
@@ -387,7 +396,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round"
                       d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/>
             </svg>
-            <span class="text-[9px] uppercase tracking-wider" data-i18n="tab_home">Home</span>
+            <span class="text-[11px] font-bold" data-i18n="tab_home">Home</span>
         </button>
         <button data-target="calendar"
                 class="nav-btn flex flex-col items-center justify-center w-full h-full text-slate-400 hover:text-rose-400 transition-colors"
@@ -397,7 +406,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round"
                       d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/>
             </svg>
-            <span class="text-[9px] uppercase tracking-wider" data-i18n="tab_calendar">Calendar</span>
+            <span class="text-[11px] font-bold" data-i18n="tab_calendar">Calendar</span>
         </button>
         <button data-target="fasting"
                 class="nav-btn flex flex-col items-center justify-center w-full h-full text-slate-400 hover:text-rose-400 transition-colors"
@@ -407,7 +416,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round"
                       d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"/>
             </svg>
-            <span class="text-[9px] uppercase tracking-wider" data-i18n="tab_fasting">Fasting</span>
+            <span class="text-[11px] font-bold" data-i18n="tab_fasting">Fasting</span>
         </button>
         <button data-target="history"
                 class="nav-btn flex flex-col items-center justify-center w-full h-full text-slate-400 hover:text-rose-400 transition-colors"
@@ -417,7 +426,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round"
                       d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/>
             </svg>
-            <span class="text-[9px] uppercase tracking-wider" data-i18n="tab_history">History</span>
+            <span class="text-[11px] font-bold" data-i18n="tab_history">History</span>
         </button>
         <button data-target="settings"
                 class="nav-btn flex flex-col items-center justify-center w-full h-full text-slate-400 hover:text-rose-400 transition-colors relative"
@@ -430,7 +439,7 @@
                       d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.99l1.005.828c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/>
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
             </svg>
-            <span class="text-[9px] uppercase tracking-wider" data-i18n="tab_settings">Settings</span>
+            <span class="text-[11px] font-bold" data-i18n="tab_settings">Settings</span>
         </button>
     </div>
 </nav>
@@ -453,44 +462,48 @@
     </div>
 </div>
 <div id="onboardingModal"
-     class="fixed inset-0 bg-white dark:bg-[#1a1617] flex flex-col justify-between hidden transition-opacity duration-500 opacity-0"
-     style="z-index: 99999;">
+     class="fixed inset-0 bg-white dark:bg-[#1a1617] flex flex-col justify-between hidden transition-opacity duration-500 opacity-0 overflow-y-auto"
+     style="z-index: 99999;" role="dialog" aria-modal="true">
 
-    <button id="btnSkipOnboarding"
-            class="absolute top-[calc(2rem+env(safe-area-inset-top))] end-8 text-xs font-bold text-slate-400 hover:text-slate-600 uppercase tracking-widest z-10"
-            data-i18n="onb_skip">Skip
-    </button>
-
-    <div class="grow flex flex-col items-center justify-center p-8 text-center sm:max-w-md sm:mx-auto relative w-full mt-10">
+    <div class="grow flex flex-col items-center justify-center p-6 pt-[calc(2rem+env(safe-area-inset-top))] text-center sm:max-w-md sm:mx-auto relative w-full">
 
         <div id="onb-step-1" class="onb-step animate-fade-in flex flex-col items-center w-full">
-            <div class="w-24 h-24 bg-rose-50 dark:bg-rose-900/20 text-rose-500 rounded-full flex items-center justify-center text-5xl mb-8">
+            <div class="w-24 h-24 bg-rose-50 dark:bg-rose-900/20 text-rose-500 rounded-full flex items-center justify-center text-5xl mb-8" aria-hidden="true">
                 🌸
             </div>
             <h2 class="text-2xl font-serif italic text-rose-500 mb-4" data-i18n="onb_1_title">Welcome to Tahara</h2>
-            <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs" data-i18n="onb_1_desc">Your
-                simple, reliable companion for tracking Hayd and Purity.</p>
+            <p class="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-xs" data-i18n="onb_1_desc">A private notebook for your hayd and purity days, and your missed fasts.</p>
+            <div class="mt-8 w-full max-w-xs rounded-2xl border border-slate-200 dark:border-white/10 p-4 text-start">
+                <p class="text-sm font-bold text-slate-700 dark:text-slate-100"><span aria-hidden="true">🔒 </span><span data-i18n="onb_privacy_title">Everything stays on this phone.</span></p>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1" data-i18n="onb_privacy_desc">No account, no server, no backup to the cloud.</p>
+            </div>
         </div>
 
         <div id="onb-step-2" class="onb-step hidden animate-fade-in flex flex-col items-center w-full">
-            <div class="w-24 h-24 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-500 rounded-full flex items-center justify-center text-5xl mb-8">
-                🔒
+            <h2 id="onbSchoolTitle" class="text-2xl font-serif italic text-rose-500 mb-2" data-i18n="onb_2_title">Which school do you follow?</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mb-5" data-i18n="onb_2_desc">The app shows the limits written in one classical book of that school.</p>
+            <div id="onbSchools" role="radiogroup" aria-labelledby="onbSchoolTitle" class="w-full max-w-xs flex flex-col gap-2 text-start">
+                <button type="button" role="radio" aria-checked="false" data-madhhab="hanafi" class="onb-school"><span class="font-bold" data-i18n="madhhab_hanafi">Hanafi</span><span class="onb-school-book" data-i18n="hanafi_source">Mukhtasar al-Quduri</span></button>
+                <button type="button" role="radio" aria-checked="false" data-madhhab="maliki" class="onb-school"><span class="font-bold" data-i18n="madhhab_maliki">Maliki</span><span class="onb-school-book" data-i18n="maliki_source">Mukhtasar Khalil</span></button>
+                <button type="button" role="radio" aria-checked="false" data-madhhab="shafi" class="onb-school"><span class="font-bold" data-i18n="madhhab_shafi">Shafi'i</span><span class="onb-school-book" data-i18n="shafi_source">Minhaj al-Talibin</span></button>
+                <button type="button" role="radio" aria-checked="false" data-madhhab="hanbali" class="onb-school"><span class="font-bold" data-i18n="madhhab_hanbali">Hanbali</span><span class="onb-school-book" data-i18n="hanbali_source">Zad al-Mustaqni</span></button>
+                <button type="button" role="radio" aria-checked="false" data-madhhab="none" class="onb-school"><span class="font-bold" data-i18n="madhhab_none">I am not sure</span><span class="onb-school-book" data-i18n="madhhab_none_desc">Track my days only. I can choose later in Settings.</span></button>
             </div>
-            <h2 class="text-2xl font-serif italic text-emerald-500 mb-4" data-i18n="onb_2_title">100% Private</h2>
-            <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs" data-i18n="onb_2_desc">Your
-                data stays on your device. No servers, no tracking, complete peace of mind.</p>
         </div>
 
         <div id="onb-step-3" class="onb-step hidden animate-fade-in flex flex-col items-center w-full">
-            <div class="w-24 h-24 bg-amber-50 dark:bg-amber-900/20 text-amber-500 rounded-full flex items-center justify-center text-5xl mb-8">
-                ✨
+            <div class="w-20 h-20 bg-amber-50 dark:bg-amber-900/20 rounded-full flex items-center justify-center text-4xl mb-6" aria-hidden="true">
+                📖
             </div>
-            <h2 class="text-2xl font-serif italic text-amber-500 mb-4" data-i18n="onb_3_title">Smart Insights</h2>
-            <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs" data-i18n="onb_3_desc">Tahara
-                calculates your averages, expected dates, and helps track your Ramadan fasting debt.</p>
+            <h2 class="text-2xl font-serif italic text-amber-600 dark:text-amber-400 mb-4" data-i18n="onb_3_title">What this app is</h2>
+            <ul class="w-full max-w-xs flex flex-col gap-2 text-start">
+                <li class="rounded-2xl border border-slate-200 dark:border-white/10 p-3 text-sm text-slate-600 dark:text-slate-300" data-i18n="onb_point_1">It counts your days and shows the limits from the book of your school, with the source.</li>
+                <li class="rounded-2xl border border-slate-200 dark:border-white/10 p-3 text-sm text-slate-600 dark:text-slate-300" data-i18n="onb_point_2">It is not a fatwa and it does not know your case. For anything unusual, ask a scholar you trust.</li>
+                <li class="rounded-2xl border border-slate-200 dark:border-white/10 p-3 text-sm text-slate-600 dark:text-slate-300" data-i18n="onb_point_3">It is not medical advice.</li>
+            </ul>
         </div>
 
-        <div class="flex gap-2 mt-12" id="onb-dots">
+        <div class="flex gap-2 mt-8" id="onb-dots" aria-hidden="true">
             <div class="w-2 h-2 rounded-full bg-rose-500 onb-dot transition-colors"></div>
             <div class="w-2 h-2 rounded-full bg-slate-200 dark:bg-white/10 onb-dot transition-colors"></div>
             <div class="w-2 h-2 rounded-full bg-slate-200 dark:bg-white/10 onb-dot transition-colors"></div>
@@ -498,8 +511,9 @@
     </div>
 
     <div class="p-6 sm:max-w-md sm:mx-auto w-full pb-[calc(2rem+env(safe-area-inset-bottom))]">
+        <p id="onbChooseHint" class="hidden text-sm text-center text-slate-500 dark:text-slate-400 mb-3" data-i18n="onb_choose_hint">Choose one to continue.</p>
         <button id="onbNextBtn"
-                class="action-btn w-full bg-rose-500 text-sm uppercase tracking-widest" data-i18n="onb_next">Next
+                class="action-btn w-full bg-rose-500 text-sm uppercase tracking-widest disabled:opacity-40" data-i18n="onb_next">Next
         </button>
     </div>
 </div>
@@ -520,7 +534,35 @@
 
     <div class="mt-auto w-full max-w-xs">
         <button id="vaultPanicBtn"
-                class="w-full py-3 text-[10px] text-rose-400 font-bold uppercase tracking-widest opacity-50 hover:opacity-100 transition-opacity" data-i18n="vault_panic_btn">Emergency Reset</button>
+                class="w-full py-3 text-xs text-rose-400 font-bold uppercase tracking-widest opacity-50 hover:opacity-100 transition-opacity" data-i18n="vault_panic_btn">Emergency Reset</button>
+    </div>
+</div>
+<div id="timeSheet" class="fixed inset-0 hidden flex items-end justify-center" style="z-index: 99990;"
+     role="dialog" aria-modal="true" aria-labelledby="timeSheetTitle">
+    <div id="timeSheetBackdrop" class="absolute inset-0 bg-slate-900/50 modal-backdrop"></div>
+    <div class="relative w-full sm:max-w-md bg-white dark:bg-[#1a1617] rounded-t-3xl p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl animate-fade-in">
+        <h3 id="timeSheetTitle" class="text-lg font-bold text-slate-700 dark:text-slate-100 mb-1">--</h3>
+        <p id="timeSheetDesc" class="text-sm text-slate-500 dark:text-slate-400 mb-4">--</p>
+        <div class="flex gap-2 mb-3">
+            <label class="flex-1 min-w-0">
+                <span class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1" data-i18n="when_date">Day</span>
+                <input type="date" id="timeSheetDate"
+                       class="w-full bg-white dark:bg-[#2d2426] text-slate-700 dark:text-slate-100 border border-slate-200 dark:border-white/10 rounded-2xl px-3 py-3 text-base font-bold outline-none focus:border-rose-400">
+            </label>
+            <label class="w-36 shrink-0">
+                <span class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1" data-i18n="when_time">Time</span>
+                <input type="time" id="timeSheetTime"
+                       class="w-full bg-white dark:bg-[#2d2426] text-slate-700 dark:text-slate-100 border border-slate-200 dark:border-white/10 rounded-2xl px-3 py-3 text-base font-bold outline-none focus:border-rose-400">
+            </label>
+        </div>
+        <p id="timeSheetSummary" aria-live="polite"
+           class="text-sm rounded-2xl p-3 mb-4 border bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/20 dark:border-amber-900/40 dark:text-amber-100">--</p>
+        <button id="timeSheetSave" type="button"
+                class="w-full py-4 rounded-full bg-rose-500 text-white font-bold shadow-lg shadow-rose-500/30 active:scale-95 transition-transform disabled:opacity-40 disabled:shadow-none"
+                data-i18n="btn_save">Save</button>
+        <button id="timeSheetCancel" type="button"
+                class="w-full mt-2 py-3 rounded-full text-slate-500 dark:text-slate-300 font-bold border border-slate-200 dark:border-white/10"
+                data-i18n="btn_cancel">Cancel</button>
     </div>
 </div>
 <div id="toast-container"

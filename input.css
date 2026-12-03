@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* Only www/ and the app code in src/ are scanned for class names. Without source(), Tailwind
+   reads every file in the repo, so a word in a script or a document could add or remove CSS. */
+@import "tailwindcss" source("./");
+@source "../src";
 
 /* Force Tailwind to use the .dark class instead of system settings */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -90,10 +93,11 @@
 
 @layer components {
     .status-orb {
-        width: 280px;
-        height: 280px;
+        /* Smaller on short screens, so the facts and the main button fit without scrolling. */
+        width: clamp(200px, 32dvh, 280px);
+        height: clamp(200px, 32dvh, 280px);
         border-radius: 50%;
-        margin: 40px auto;
+        margin: 24px auto;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -135,6 +139,44 @@
 
     .action-btn:active {
         transform: scale(0.95);
+    }
+
+    /* A school in the first-start choice: a large, clearly selected row. */
+    .onb-school {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 16px;
+        border: 1.5px solid var(--color-slate-200);
+        font-size: 15px;
+        color: var(--color-slate-700);
+        text-align: start;
+    }
+
+    .onb-school-book {
+        font-size: 13px;
+        color: var(--color-slate-500);
+    }
+
+    .onb-school[aria-checked="true"] {
+        border-color: var(--color-rose-500);
+        background: var(--color-rose-50);
+    }
+
+    .dark .onb-school {
+        border-color: rgb(255 255 255 / 0.12);
+        color: var(--color-slate-100);
+    }
+
+    .dark .onb-school-book {
+        color: var(--color-slate-400);
+    }
+
+    .dark .onb-school[aria-checked="true"] {
+        border-color: var(--color-rose-400);
+        background: rgb(244 63 94 / 0.15);
     }
 }
 
