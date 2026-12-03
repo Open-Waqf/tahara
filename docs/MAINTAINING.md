@@ -12,7 +12,6 @@ To talk about taking it over, write to contact@open-waqf.org.
    users' data safe.
 2. [GOVERNANCE.md](../GOVERNANCE.md): where the fiqh limits come from and how to change them.
 3. [VECTORS.md](../VECTORS.md): the test cases for the fiqh engine, and what they do not decide.
-4. [AUDIT.md](AUDIT.md): the audit of 2.3 that led to 3.0, for the history.
 
 ## Where things are
 
