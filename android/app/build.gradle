@@ -23,8 +23,8 @@ android {
     defaultConfig {
         applicationId "org.openwaqf.tahara"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 3
-        versionName "2.3"
+        versionCode 4
+        versionName "3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

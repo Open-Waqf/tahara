@@ -1,0 +1,8 @@
+• Choose your school; each limit shows the book it comes from
+• Facts, never rulings: past a limit, the app says so and asks you to consult a scholar
+• Log a start or an end that happened earlier, and change any time
+• Your data is never replaced by mistake, even if the app is closed halfway
+• Reminders off by default; the lock screen note never says what it is about
+• Status bar readable in light and dark mode
+• Larger text, zoom allowed, labelled buttons
+• Faster and smaller
