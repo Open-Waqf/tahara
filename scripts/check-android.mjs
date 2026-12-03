@@ -8,7 +8,9 @@
  * Checks the release APK (unsigned is fine: the code is the same):
  *   1. permissions: exactly the list below, each with its reason. A library update that
  *      adds one fails here, before it reaches users.
- *   2. trackers: no analytics or crash-reporting library inside.
+ *   2. backup: Android cloud backup and phone-to-phone transfer are off, so the cycle
+ *      history cannot leave the phone through Google's backup.
+ *   3. trackers: no analytics or crash-reporting library inside.
  * GitHub runs it on every push (.github/workflows/ci.yml, job "android").
  */
 import {spawnSync} from 'node:child_process';
@@ -98,6 +100,17 @@ if (!tool) {
     }
     const pkg = /^package: (\S+)/m.exec(r.stdout || '')?.[1];
     if (pkg !== APP_ID) problems.push(`package is ${pkg}, expected ${APP_ID} (is this the release build?)`);
+
+    // allowBackup must be false, with rules that exclude everything.
+    const manifest = spawnSync(tool, ['dump', 'xmltree', '--file', 'AndroidManifest.xml', APK], {
+        encoding: 'utf8',
+    });
+    const xml = manifest.stdout || '';
+    if (manifest.status !== 0) problems.push(`aapt2 could not read the manifest: ${manifest.stderr}`);
+    else {
+        if (!/allowBackup\([^)]*\)=false/.test(xml)) problems.push('android:allowBackup is not "false"');
+        if (!/dataExtractionRules/.test(xml)) problems.push('android:dataExtractionRules is missing');
+    }
 }
 
 const files = unzipSync(new Uint8Array(fs.readFileSync(APK)), {filter: (f) => f.name.endsWith('.dex')});
@@ -114,5 +127,5 @@ if (problems.length) {
     process.exit(1);
 }
 console.log(
-    `✓ ${path.basename(APK)}: only the ${ALLOWED.size} listed permissions, no trackers in ${Object.keys(files).length} code file(s).`,
+    `✓ ${path.basename(APK)}: only the ${ALLOWED.size} listed permissions, backup off, no trackers in ${Object.keys(files).length} code file(s).`,
 );
