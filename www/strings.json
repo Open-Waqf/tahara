@@ -196,7 +196,9 @@
     "import_limit_hint": "Max import size: %size%",
     "vault_native_hint": "Native app mode stores keys in secure device storage.",
     "vault_web_warning": "Web mode keeps encrypted key material in browser storage on this device.",
-    "vault_recommend_native": "For strongest protection, use the native app with device biometrics enabled."
+    "vault_recommend_native": "For strongest protection, use the native app with device biometrics enabled.",
+    "toast_save_failed": "Could not save. Please try again.",
+    "data_unreadable": "Your saved data could not be read. Nothing was changed or deleted. Close the app and open it again."
   },
   "ar": {
     "app_title": "طهارة - تطبيق متابعة الحيض والطهر",
@@ -387,7 +389,9 @@
     "import_limit_hint": "الحد الأقصى لحجم الاستيراد: %size%",
     "vault_native_hint": "وضع التطبيق الأصلي يحفظ المفاتيح داخل التخزين الآمن للجهاز.",
     "vault_web_warning": "وضع الويب يحفظ مواد المفاتيح المشفرة داخل تخزين المتصفح على هذا الجهاز.",
-    "vault_recommend_native": "لأقوى حماية، استخدمي التطبيق الأصلي مع تفعيل بصمة الجهاز."
+    "vault_recommend_native": "لأقوى حماية، استخدمي التطبيق الأصلي مع تفعيل بصمة الجهاز.",
+    "toast_save_failed": "تعذّر الحفظ. حاولي مرة أخرى.",
+    "data_unreadable": "تعذّرت قراءة بياناتك المحفوظة. لم يتم تغيير أو حذف أي شيء. أغلقي التطبيق وافتحيه من جديد."
   },
   "fr": {
     "app_title": "Tahara - Suivi de Pureté Islamique",
@@ -579,7 +583,9 @@
     "import_limit_hint": "Taille maximale d'importation : %size%",
     "vault_native_hint": "Le mode natif stocke les clés dans le stockage sécurisé de l'appareil.",
     "vault_web_warning": "Le mode Web conserve les éléments de clé chiffrés dans le stockage du navigateur sur cet appareil.",
-    "vault_recommend_native": "Pour une protection maximale, utilisez l'application native avec la biométrie activée."
+    "vault_recommend_native": "Pour une protection maximale, utilisez l'application native avec la biométrie activée.",
+    "toast_save_failed": "Enregistrement impossible. Réessayez.",
+    "data_unreadable": "Vos données enregistrées n'ont pas pu être lues. Rien n'a été modifié ni supprimé. Fermez l'application et rouvrez-la."
   },
   "es": {
     "app_title": "Tahara - Rastreador de Pureza Islámica",
@@ -772,7 +778,9 @@
     "import_limit_hint": "Tamaño máximo de importación: %size%",
     "vault_native_hint": "El modo nativo guarda las claves en el almacenamiento seguro del dispositivo.",
     "vault_web_warning": "El modo web guarda material de clave cifrado en el almacenamiento del navegador de este dispositivo.",
-    "vault_recommend_native": "Para mayor protección, use la app nativa con biometría del dispositivo activada."
+    "vault_recommend_native": "Para mayor protección, use la app nativa con biometría del dispositivo activada.",
+    "toast_save_failed": "No se pudo guardar. Inténtalo de nuevo.",
+    "data_unreadable": "No se pudieron leer tus datos guardados. No se cambió ni se borró nada. Cierra la aplicación y ábrela de nuevo."
   },
   "it": {
     "app_title": "Tahara - Tracker di Purezza Islamica",
@@ -965,6 +973,8 @@
     "import_limit_hint": "Dimensione massima di importazione: %size%",
     "vault_native_hint": "La modalità nativa salva le chiavi nell'archiviazione sicura del dispositivo.",
     "vault_web_warning": "La modalità web conserva materiale chiave cifrato nell'archiviazione del browser su questo dispositivo.",
-    "vault_recommend_native": "Per la massima protezione, usa l'app nativa con biometria del dispositivo attiva."
+    "vault_recommend_native": "Per la massima protezione, usa l'app nativa con biometria del dispositivo attiva.",
+    "toast_save_failed": "Salvataggio non riuscito. Riprova.",
+    "data_unreadable": "Non è stato possibile leggere i dati salvati. Nulla è stato modificato o eliminato. Chiudi l'app e riaprila."
   }
 }

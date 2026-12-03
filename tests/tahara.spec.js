@@ -902,4 +902,216 @@ test.describe('Tahara E2E UX Paths', () => {
         const uiStatus = await page.locator('#current-state-text').innerText();
         expect(uiStatus).toContain(runtimeState.status === 'hayd' ? 'Hayd' : 'Purity');
     });
+
+    // ------------------------------------------------------------------
+    // Data safety. Rule: safe if the app is killed halfway, and never
+    // delete or replace what could not be read.
+    // ------------------------------------------------------------------
+
+    /** A clean app with onboarding done and the fingerprint prompt answered "yes". */
+    async function freshAppWithVaultSupport(page) {
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            if (navigator.credentials) {
+                navigator.credentials.create = async () => ({rawId: new Uint8Array([1, 2, 3, 4]).buffer});
+                navigator.credentials.get = async () => ({});
+            }
+        });
+        await page.goto('/');
+        await page.evaluate(async () => {
+            localStorage.clear();
+            const dbs = await window.indexedDB.databases();
+            await Promise.all(dbs.map((db) => new Promise((resolve) => {
+                const request = window.indexedDB.deleteDatabase(db.name);
+                request.onsuccess = request.onerror = request.onblocked = () => resolve();
+            })));
+        });
+        await page.reload();
+        await page.waitForFunction(() => window.App && window.App.status === 'purity');
+    }
+
+    async function turnVaultOn(page) {
+        await page.locator('button[data-tab="settings"]').click();
+        await page.locator('#vaultToggle + div').click();
+        await page.waitForFunction(() => localStorage.getItem('tahara_vault_enabled') === 'true');
+        await expect(page.locator('#toast-container')).toContainText('Vault enabled');
+    }
+
+    async function logFlowStarted(page) {
+        await page.locator('button[data-tab="home"]').click();
+        await page.locator('#mainActionBtn').click();
+        await expect(page.locator('#current-state-text')).toContainText('Hayd');
+        await page.waitForFunction(() => window.App.pendingStatusOps === 0);
+    }
+
+    async function unlock(page) {
+        await expect(page.locator('#vaultLockScreen')).toBeVisible();
+        await page.locator('#vaultUnlockBtn').click();
+        await expect(page.locator('#vaultLockScreen')).toBeHidden();
+    }
+
+    /** From now on every write to the database fails, as on a full or broken disk. */
+    async function breakDatabaseWrites(page) {
+        await page.evaluate(() => {
+            IDBObjectStore.prototype.put = function () {
+                throw new DOMException('disk full', 'QuotaExceededError');
+            };
+        });
+    }
+
+    test('34. Reset with the vault on: what is logged afterwards survives a restart', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await turnVaultOn(page);
+
+        await page.locator('#settingsResetBtn').click();
+        await page.locator('#customConfirmModal .modal-confirm-btn').click();
+        await expect(page.locator('#toast-container')).toContainText('All data reset');
+
+        await logFlowStarted(page);
+
+        await page.reload();
+        await unlock(page);
+        await expect(page.locator('#current-state-text')).toContainText('Hayd');
+        expect(await page.evaluate(() => window.App.history.length)).toBe(1);
+    });
+
+    test('35. Encrypted data with the vault switch lost: the app asks for the key and keeps the data', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await turnVaultOn(page);
+        await logFlowStarted(page);
+
+        // The state version 2.3 left behind after "Reset All Data" with the vault on.
+        await page.evaluate(() => localStorage.removeItem('tahara_vault_enabled'));
+        await page.reload();
+
+        await expect(page.locator('#vaultLockScreen')).toBeVisible();
+        expect(await getIndexedDBData(page, 'history')).toBeInstanceOf(Object);
+        expect(await page.evaluate(() => localStorage.getItem('tahara_vault_enabled'))).toBe('true');
+
+        await unlock(page);
+        await expect(page.locator('#current-state-text')).toContainText('Hayd');
+        expect(await page.evaluate(() => window.App.history.length)).toBe(1);
+    });
+
+    test('36. Turning the vault off: if the data cannot be rewritten, the key is kept', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await turnVaultOn(page);
+        await logFlowStarted(page);
+
+        await breakDatabaseWrites(page);
+        await page.locator('button[data-tab="settings"]').click();
+        await page.locator('#vaultToggle + div').click();
+        await expect(page.locator('#toast-container')).toContainText('Auth failed');
+
+        const after = await page.evaluate(() => ({
+            enabled: localStorage.getItem('tahara_vault_enabled'),
+            hasKey: localStorage.getItem('tahara_master_key') !== null,
+            toggle: document.getElementById('vaultToggle').checked
+        }));
+        expect(after).toEqual({enabled: 'true', hasKey: true, toggle: true});
+
+        await page.reload();
+        await unlock(page);
+        await expect(page.locator('#current-state-text')).toContainText('Hayd');
+    });
+
+    test('37. Turning the vault off rewrites the data as plain data, then forgets the key', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await turnVaultOn(page);
+        await logFlowStarted(page);
+
+        await page.locator('button[data-tab="settings"]').click();
+        await page.locator('#vaultToggle + div').click();
+        await expect(page.locator('#toast-container')).toContainText('Vault disabled');
+
+        const history = await getIndexedDBData(page, 'history');
+        expect(Array.isArray(history)).toBe(true);
+        expect(history[0].status).toBe('hayd');
+        expect(await page.evaluate(() => localStorage.getItem('tahara_master_key'))).toBeNull();
+
+        await page.reload();
+        await expect(page.locator('#vaultLockScreen')).toBeHidden();
+        await expect(page.locator('#current-state-text')).toContainText('Hayd');
+    });
+
+    test('38. A save that fails is said out loud and the screen goes back', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await breakDatabaseWrites(page);
+
+        await page.locator('#mainActionBtn').click();
+
+        await expect(page.locator('#toast-container')).toContainText('Could not save');
+        await expect(page.locator('#current-state-text')).toContainText('Purity');
+        expect(await page.evaluate(() => window.App.history.length)).toBe(0);
+    });
+
+    test('39. Data the key cannot open is reported and never replaced', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await turnVaultOn(page);
+        await logFlowStarted(page);
+        const before = Array.from(await page.evaluate(async () => {
+            const db = await new Promise((r) => {
+                const open = indexedDB.open('tahara_db');
+                open.onsuccess = () => r(open.result);
+            });
+            return new Promise((r) => {
+                const request = db.transaction('history').objectStore('history').get('data');
+                request.onsuccess = () => r(Array.from(request.result));
+            });
+        }));
+
+        // Another key in place of the right one: the data cannot be opened.
+        await page.evaluate(() => {
+            const other = new Uint8Array(32).fill(7);
+            localStorage.setItem('tahara_master_key', btoa(String.fromCharCode(...other)));
+        });
+        await page.reload();
+        await unlock(page);
+
+        await expect(page.locator('#dataProblemBanner')).toBeVisible();
+        await expect(page.locator('#dataProblemBanner')).toContainText('could not be read');
+
+        await page.locator('#mainActionBtn').click();
+        await expect(page.locator('#toast-container')).toContainText('Could not save');
+
+        const after = await page.evaluate(async () => {
+            const db = await new Promise((r) => {
+                const open = indexedDB.open('tahara_db');
+                open.onsuccess = () => r(open.result);
+            });
+            return new Promise((r) => {
+                const request = db.transaction('history').objectStore('history').get('data');
+                request.onsuccess = () => r(Array.from(request.result));
+            });
+        });
+        expect(after).toEqual(before);
+    });
+
+    test('40. Restore keeps a copy of what it replaces', async ({page}) => {
+        await freshAppWithVaultSupport(page);
+        await logFlowStarted(page);
+
+        await page.evaluate(() => window.showRestorePreview({
+            schema_version: 1,
+            tahara_status: 'purity',
+            tahara_last_changed: '2025-12-06T08:00:00.000Z',
+            tahara_history: [
+                {status: 'purity', time: '2025-12-06T08:00:00.000Z'},
+                {status: 'hayd', time: '2025-12-01T08:00:00.000Z'}
+            ],
+            tahara_fasting: {missed: 3, paid: 1},
+            tahara_logs: {},
+            export_date: '2025-12-07T08:00:00.000Z'
+        }));
+        await Promise.all([
+            page.waitForEvent('load'),
+            page.locator('#restorePreviewContainer .modal-confirm-btn').click()
+        ]);
+        await page.waitForFunction(() => window.App && window.App.history.length === 2);
+
+        const copy = await getIndexedDBData(page, 'history', 'before_restore');
+        expect(copy.length).toBe(1);
+        expect(copy[0].status).toBe('hayd');
+        expect((await getIndexedDBData(page, 'fasting')).missed).toBe(3);
+    });
 });

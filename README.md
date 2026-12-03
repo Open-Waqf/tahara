@@ -107,6 +107,26 @@ unsigned, so a fresh clone and GitHub still build.
 
 App icons: `npx @capacitor/assets generate --android` (from `assets/`).
 
+## 🧱 How your data is kept safe
+
+The rules the storage code follows (`www/db.js`, tested in `db-safety.test.js` and in the
+"Data safety" browser tests):
+
+* **Never replace what could not be read.** Reading tells "nothing saved" apart from
+  "saved but unreadable" (vault locked, wrong key, damaged record). A normal save over an
+  unreadable record is refused, and the app shows a notice instead of an empty screen.
+* **All or nothing.** History and status are saved in one transaction, so they cannot
+  disagree after a crash. Restore and reset are one transaction each.
+* **A failed save is said out loud.** The screen goes back to what is really stored.
+* **Restore keeps a copy.** What a restore replaces is kept next to the new data (key
+  `before_restore` in each store) until the next restore, a vault change or a reset.
+* **The vault key is given up last.** Turning the vault off first rewrites everything as
+  plain data, and only then deletes the key. Turning it on stores the key first.
+* **Encrypted data found with the vault switch off** (possible after "Reset All Data" in
+  version 2.3) turns the vault back on and asks for the key.
+* **No Android backup.** `allowBackup="false"` and `data_extraction_rules.xml`: the history
+  is not copied to Google's cloud backup or to a new phone. Use the app's own export.
+
 ## 🔒 Privacy Policy
 
 **Tahara collects ZERO data.**

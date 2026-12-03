@@ -206,10 +206,20 @@ export async function migrateLegacyLocalStorageToIndexedDB({
     };
 }
 
+// A copy of what was stored before a restore replaced it (see setMany, keepCopy).
+const COPY_KEY = 'before_restore';
+
 export const TaharaDB = {
     db: null,
     isSupported: true,
     vaultKey: null, // The CryptoKey used for encryption
+
+    /**
+     * Stores whose saved record exists but could not be read: the vault is locked, the key is
+     * wrong, the record is damaged, or the database failed. A normal save to such a store is
+     * refused, so defaults can never be written over data the app failed to read.
+     */
+    unreadable: new Set(),
 
     /**
      * Sets the vault key for encryption/decryption.
@@ -228,7 +238,7 @@ export const TaharaDB = {
             if (this.db) return resolve(this.db);
             
             // Check if IndexedDB is available (e.g., restricted in some Private modes)
-            if (!window.indexedDB) {
+            if (typeof indexedDB === 'undefined' || !indexedDB) {
                 console.warn("IndexedDB not supported/available");
                 this.isSupported = false;
                 return resolve(null);
@@ -278,93 +288,176 @@ export const TaharaDB = {
     },
 
     /**
-     * Generic get method
+     * Reads one record and says whether the read worked.
+     * Resolves {ok: true, value} (value is null when nothing is stored), or
+     * {ok: false, reason}:
+     *   'locked'       the record is encrypted and there is no key yet
+     *   'decrypt'      the record is encrypted and the key could not open it
+     *   'unavailable'  the database could not be opened or read
+     * "Nothing stored" and "could not read" must never be mixed up: the first may be replaced
+     * by defaults, the second must be left alone (see `unreadable`).
      */
-    get(storeName, key = 'data') {
+    read(storeName, key = 'data') {
         return new Promise((resolve) => {
-            if (!this.db) return resolve(null);
-            try {
-                const transaction = this.db.transaction(storeName, 'readonly');
-                const store = transaction.objectStore(storeName);
-                const request = store.get(key);
+            const done = (result) => {
+                if (key === 'data') {
+                    if (result.ok) this.unreadable.delete(storeName);
+                    else this.unreadable.add(storeName);
+                }
+                resolve(result);
+            };
+            (async () => {
+                // The connection is closed while the app is in the background: reopen it.
+                if (!this.db) await this.init();
+                if (!this.db) return done({ok: false, reason: 'unavailable'});
+                try {
+                    const transaction = this.db.transaction(storeName, 'readonly');
+                    const store = transaction.objectStore(storeName);
+                    const request = store.get(key);
 
-                request.onsuccess = async () => {
-                    let result = request.result;
-                    if (result instanceof Uint8Array && !this.vaultKey) {
-                        // Vault is enabled but still locked; avoid leaking encrypted blobs into app state.
-                        return resolve(null);
-                    }
-                    if (result && this.vaultKey && (result instanceof Uint8Array)) {
+                    request.onsuccess = async () => {
+                        const raw = request.result;
+                        if (!(raw instanceof Uint8Array)) {
+                            return done({ok: true, value: raw === undefined ? null : raw});
+                        }
+                        if (!this.vaultKey) {
+                            // Vault is enabled but still locked; avoid leaking encrypted blobs into app state.
+                            return done({ok: false, reason: 'locked'});
+                        }
                         try {
-                            result = await TaharaCrypto.decrypt(result, this.vaultKey);
+                            done({ok: true, value: await TaharaCrypto.decrypt(raw, this.vaultKey)});
                         } catch (e) {
                             console.error("Decryption failed:", e);
-                            return resolve(null);
+                            done({ok: false, reason: 'decrypt'});
                         }
-                    }
-                    resolve(result);
-                };
-                request.onerror = () => {
-                    console.error("Get error:", request.error);
-                    resolve(null);
-                };
-            } catch (e) {
-                console.error("Get transaction error:", e);
-                resolve(null);
-            }
-        });
-    },
-
-    /**
-     * Generic set method
-     */
-    set(storeName, value, key = 'data') {
-        return new Promise((resolve) => {
-            if (!this.db) return resolve(false);
-            (async () => {
-                try {
-                    let finalValue = value;
-                    if (this.vaultKey) {
-                        finalValue = await TaharaCrypto.encrypt(value, this.vaultKey);
-                    }
-                    const transaction = this.db.transaction(storeName, 'readwrite');
-                    const store = transaction.objectStore(storeName);
-                    const request = store.put(finalValue, key);
-
-                    request.onsuccess = () => resolve(true);
+                    };
                     request.onerror = () => {
-                        console.error("Set error:", request.error);
-                        resolve(false);
+                        console.error("Get error:", request.error);
+                        done({ok: false, reason: 'unavailable'});
                     };
                 } catch (e) {
-                    console.error("Set transaction error:", e);
-                    resolve(false);
+                    console.error("Get transaction error:", e);
+                    done({ok: false, reason: 'unavailable'});
                 }
             })();
         });
     },
 
     /**
-     * Clears all sensitive data from IndexedDB
+     * Generic get method: the value, or null when nothing is stored or it could not be read.
+     * Use read() when the difference matters.
+     */
+    async get(storeName, key = 'data') {
+        const result = await this.read(storeName, key);
+        return result.ok ? result.value : null;
+    },
+
+    /**
+     * Saves several stores together: all of them are written, or none (one transaction).
+     * Resolves true only when the data is safely stored.
+     *
+     * Refused (false, nothing written) when a store holds a record that could not be read,
+     * or an encrypted record while there is no key. Options:
+     *   force     write anyway. Only for an explicit user decision (restore, turning the
+     *             vault off after everything was decrypted).
+     *   keepCopy  keep what was stored before as a copy next to the new data (restore).
+     *   dropCopy  delete that copy (when the vault is turned on or off: the copy would
+     *             otherwise stay in the old form).
+     * @param {Object} values - {storeName: value}
+     */
+    async setMany(values, {force = false, keepCopy = false, dropCopy = false} = {}) {
+        const names = Object.keys(values);
+        if (names.length === 0) return true;
+        if (!force) {
+            const blocked = names.filter((name) => this.unreadable.has(name));
+            if (blocked.length > 0) {
+                console.error("Save refused: saved data could not be read earlier:", blocked.join(", "));
+                return false;
+            }
+        }
+        // The connection is closed while the app is in the background: reopen it.
+        if (!this.db) await this.init();
+        if (!this.db) return false;
+
+        try {
+            // Encrypt first: a transaction cannot wait for anything but its own requests.
+            const finalValues = {};
+            for (const name of names) {
+                finalValues[name] = this.vaultKey
+                    ? await TaharaCrypto.encrypt(values[name], this.vaultKey)
+                    : values[name];
+            }
+            const hasKey = !!this.vaultKey;
+
+            const saved = await new Promise((resolve) => {
+                const transaction = this.db.transaction(names, 'readwrite');
+                transaction.oncomplete = () => resolve(true);
+                transaction.onabort = () => resolve(false);
+                transaction.onerror = (event) => {
+                    console.error("Set error:", event.target?.error);
+                };
+                for (const name of names) {
+                    const store = transaction.objectStore(name);
+                    const previous = store.get('data');
+                    previous.onsuccess = () => {
+                        try {
+                            const raw = previous.result;
+                            if (!force && !hasKey && raw instanceof Uint8Array) {
+                                console.error("Save refused: encrypted data and no key:", name);
+                                transaction.abort();
+                                return;
+                            }
+                            if (keepCopy && raw !== undefined) store.put(raw, COPY_KEY);
+                            if (dropCopy) store.delete(COPY_KEY);
+                            store.put(finalValues[name], 'data');
+                        } catch (e) {
+                            console.error("Set transaction error:", e);
+                            try {
+                                transaction.abort();
+                            } catch {
+                                // Already ended.
+                            }
+                        }
+                    };
+                }
+            });
+            if (saved) for (const name of names) this.unreadable.delete(name);
+            return saved;
+        } catch (e) {
+            console.error("Set transaction error:", e);
+            return false;
+        }
+    },
+
+    /**
+     * Generic set method (one store). See setMany.
+     */
+    set(storeName, value, options) {
+        return this.setMany({[storeName]: value}, options);
+    },
+
+    /**
+     * Clears all sensitive data from IndexedDB, in one transaction: everything or nothing.
+     * Resolves true when everything was cleared.
      */
     async clearAll() {
         if (!this.db) await this.init();
-        if (!this.db) return;
-        
-        const promises = Object.values(STORES).map(storeName => {
-            return new Promise((resolve) => {
-                try {
-                    const transaction = this.db.transaction(storeName, 'readwrite');
-                    const store = transaction.objectStore(storeName);
-                    const request = store.clear();
-                    request.onsuccess = () => resolve();
-                    request.onerror = () => resolve();
-                } catch (e) {
-                    resolve();
-                }
-            });
+        if (!this.db) return false;
+
+        const cleared = await new Promise((resolve) => {
+            try {
+                const names = Object.values(STORES);
+                const transaction = this.db.transaction(names, 'readwrite');
+                transaction.oncomplete = () => resolve(true);
+                transaction.onabort = () => resolve(false);
+                for (const name of names) transaction.objectStore(name).clear();
+            } catch (e) {
+                console.error("Clear error:", e);
+                resolve(false);
+            }
         });
-        await Promise.all(promises);
+        if (cleared) this.unreadable.clear();
+        return cleared;
     },
 
     /**
@@ -377,7 +470,10 @@ export const TaharaDB = {
         }
         return new Promise((resolve) => {
             const request = indexedDB.deleteDatabase(DB_NAME);
-            request.onsuccess = () => resolve(true);
+            request.onsuccess = () => {
+                this.unreadable.clear();
+                resolve(true);
+            };
             request.onerror = () => resolve(false);
             request.onblocked = () => resolve(false);
         });
@@ -394,4 +490,4 @@ export const TaharaDB = {
     }
 };
 
-export { STORES };
+export { STORES, COPY_KEY };

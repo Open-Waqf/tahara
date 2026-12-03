@@ -74,6 +74,20 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
     const VAULT_KEY_ALIAS = "tahara_master_key";
     const WEBAUTHN_ID_KEY = "tahara_webauthn_id";
 
+    // Removes the stored vault key. A failure here only leaves an unused key behind.
+    async function forgetVaultKey() {
+        if (isNativePlatform()) {
+            try {
+                const { NativeBiometric } = Capacitor.Plugins;
+                await NativeBiometric.deleteCredentials({ server: VAULT_KEY_ALIAS });
+            } catch (e) {
+                console.error("Could not delete the vault key:", e);
+            }
+        }
+        localStorage.removeItem(VAULT_KEY_ALIAS);
+        localStorage.removeItem(WEBAUTHN_ID_KEY);
+    }
+
     const VaultManager = {
         async init() {
             if (!App.vaultEnabled) {
@@ -221,6 +235,10 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
                 }
 
                 if (enabled) {
+                    // Never make a new key while saved data cannot be read: the key that is
+                    // already stored may still open it, and a new key would replace it.
+                    if (TaharaDB.unreadable.size > 0) throw new Error("Saved data is unreadable");
+
                     const key = await TaharaCrypto.generateKey();
                     const rawKey = await TaharaCrypto.exportKey(key);
                     const rawKeyBase64 = btoa(String.fromCharCode(...rawKey));
@@ -236,32 +254,46 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
                         localStorage.setItem(VAULT_KEY_ALIAS, rawKeyBase64);
                     }
 
+                    // The key is stored before the switch is on, and the switch is on before
+                    // anything is encrypted: killed at any point, the next start can read
+                    // the data (plain data needs no key, encrypted data finds its key).
                     localStorage.setItem("tahara_vault_enabled", "true");
                     App.vaultEnabled = true;
                     TaharaDB.setVaultKey(key);
-                    await saveState();
-                    await saveFasting();
-                    await TaharaDB.set(STORES.LOGS, App.dailyLogs);
+                    const saved = await persist(ALL_STORES, {dropCopy: true});
+                    if (!saved) {
+                        // Nothing was encrypted (one transaction): go back to "vault off".
+                        TaharaDB.setVaultKey(null);
+                        localStorage.setItem("tahara_vault_enabled", "false");
+                        App.vaultEnabled = false;
+                        await forgetVaultKey();
+                        throw new Error("Could not encrypt the data");
+                    }
                     showToast("toast_vault_enabled", "success");
                 } else {
-                    if (window.Capacitor && window.Capacitor.isNativePlatform()) {
-                        const { NativeBiometric } = Capacitor.Plugins;
-                        await NativeBiometric.deleteCredentials({ server: VAULT_KEY_ALIAS });
-                    }
-                    await runDataMigrations();
+                    // 1. Everything must be readable with the current key before it is given up.
+                    const loaded = await loadState();
+                    if (!loaded) throw new Error("Saved data is unreadable");
+
+                    // 2. Rewrite every store as plain data, all together or not at all.
+                    const key = TaharaDB.vaultKey;
                     TaharaDB.setVaultKey(null);
-                    localStorage.removeItem(VAULT_KEY_ALIAS);
-                    localStorage.removeItem(WEBAUTHN_ID_KEY);
+                    const saved = await persist(ALL_STORES, {force: true, dropCopy: true});
+                    if (!saved) {
+                        TaharaDB.setVaultKey(key);
+                        throw new Error("Could not decrypt the data");
+                    }
+
+                    // 3. Only now is the key forgotten. Killed before this line, the data is
+                    //    plain and the vault still looks on: unlocking works, nothing is lost.
                     localStorage.setItem("tahara_vault_enabled", "false");
                     App.vaultEnabled = false;
-                    await saveState();
-                    await saveFasting();
-                    await TaharaDB.set(STORES.LOGS, App.dailyLogs);
+                    await forgetVaultKey();
                     showToast("toast_vault_disabled", "neutral");
                 }
             } catch (e) {
                 console.error("Toggle Vault Error:", e);
-                el("vaultToggle").checked = !enabled;
+                el("vaultToggle").checked = App.vaultEnabled;
                 if (e.name !== "NotAllowedError" && e.message !== "User canceled") {
                     showToast("vault_auth_failed", "error");
                 }
@@ -490,14 +522,101 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             logger: console
         });
 
-        // --- LOAD DATA FROM IndexedDB INTO APP STATE ---
-        App.history = await TaharaDB.get(STORES.HISTORY) || [];
-        App.fasting = await TaharaDB.get(STORES.FASTING) || {"missed": 0, "paid": 0};
-        App.dailyLogs = await TaharaDB.get(STORES.LOGS) || {};
-        const statusData = await TaharaDB.get(STORES.STATUS) || {status: "purity", lastChanged: new Date().toISOString()};
+        const loaded = await loadState();
+
+        // Encrypted data but the vault switch is off (the switch was lost, for example by
+        // "Reset All Data" in version 2.3): the vault is on. Ask for the key instead of
+        // showing an empty app whose next save would replace the data.
+        if (!App.vaultEnabled && App.unreadableReasons.includes("locked")) {
+            localStorage.setItem("tahara_vault_enabled", "true");
+            App.vaultEnabled = true;
+            if (appInitialized) VaultManager.showLockScreen();
+        }
+        const waitingForKey = App.vaultEnabled && !TaharaDB.vaultKey;
+        setDataProblemBanner(!loaded && !waitingForKey);
+    }
+
+    const ALL_STORES = [STORES.HISTORY, STORES.STATUS, STORES.FASTING, STORES.LOGS];
+    let appInitialized = false;
+
+    /**
+     * Loads the saved data into App. Resolves true when every store could be read.
+     * A store that exists but cannot be read (vault locked, wrong key, damaged record) shows
+     * as empty and is listed in TaharaDB.unreadable: saves to it are refused until it can be
+     * read again, so the real data is never replaced by this empty state.
+     */
+    async function loadState() {
+        const [history, fasting, logs, status] = await Promise.all([
+            TaharaDB.read(STORES.HISTORY),
+            TaharaDB.read(STORES.FASTING),
+            TaharaDB.read(STORES.LOGS),
+            TaharaDB.read(STORES.STATUS)
+        ]);
+
+        App.history = history.ok && Array.isArray(history.value) ? history.value : [];
+        // The newest entry is always first: the rest of the app reads history[0] as "now".
+        App.history.sort((a, b) => new Date(b.time) - new Date(a.time));
+        App.fasting = (fasting.ok && fasting.value) || {"missed": 0, "paid": 0};
+        App.dailyLogs = (logs.ok && logs.value) || {};
+        const statusData = (status.ok && status.value) || {status: "purity", lastChanged: new Date().toISOString()};
         App.status = statusData.status;
         App.lastChanged = statusData.lastChanged;
 
+        App.unreadableReasons = [history, fasting, logs, status].filter(r => !r.ok).map(r => r.reason);
+        return App.unreadableReasons.length === 0;
+    }
+
+    // What each store holds, taken from App.
+    const STORE_VALUES = {
+        [STORES.HISTORY]: () => App.history,
+        [STORES.STATUS]: () => ({status: App.status, lastChanged: App.lastChanged}),
+        [STORES.FASTING]: () => App.fasting,
+        [STORES.LOGS]: () => App.dailyLogs
+    };
+
+    // Saves the listed stores together (all or none). Resolves true when the data is stored.
+    function persist(stores, options) {
+        const values = {};
+        for (const store of stores) values[store] = STORE_VALUES[store]();
+        return TaharaDB.setMany(values, options);
+    }
+
+    /**
+     * Changes the data and saves it. If the save fails, the change is taken back and the
+     * user is told, so the screen never shows something that is not stored.
+     */
+    async function commitChange(stores, change) {
+        const before = JSON.stringify({
+            history: App.history,
+            status: App.status,
+            lastChanged: App.lastChanged,
+            fasting: App.fasting,
+            dailyLogs: App.dailyLogs
+        });
+        change();
+        if (await persist(stores)) return true;
+        Object.assign(App, JSON.parse(before));
+        showToast("toast_save_failed", "error", "Could not save. Please try again.");
+        return false;
+    }
+
+    // A fixed notice while saved data cannot be read. Nothing is saved over it meanwhile.
+    function setDataProblemBanner(show) {
+        let banner = el("dataProblemBanner");
+        if (!show) {
+            if (banner) banner.remove();
+            return;
+        }
+        if (!banner) {
+            banner = document.createElement("div");
+            banner.id = "dataProblemBanner";
+            banner.setAttribute("role", "alert");
+            banner.className = "fixed top-0 left-0 right-0 bg-rose-600 text-white text-xs font-bold text-center p-3";
+            banner.style.zIndex = "99998";
+            banner.style.paddingTop = "calc(0.75rem + env(safe-area-inset-top))";
+            document.body.appendChild(banner);
+        }
+        banner.textContent = S("data_unreadable", "Your saved data could not be read. Nothing was changed or deleted. Close the app and open it again.");
     }
 
     // RUN MIGRATIONS BEFORE ANYTHING ELSE (Moved to init)
@@ -1004,26 +1123,27 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
     // Advanced Exclusivity Logic
     window.toggleLog = async (tagKey) => {
         const dateKey = getIsoDate(App.selectedDate);
-        if (!App.dailyLogs[dateKey]) App.dailyLogs[dateKey] = [];
-
         const group = EXCLUSIVE_GROUPS.find(g => g.includes(tagKey));
 
-        if (group) {
-            // Radio behavior for groups
-            if (App.dailyLogs[dateKey].includes(tagKey)) {
-                App.dailyLogs[dateKey] = App.dailyLogs[dateKey].filter(t => t !== tagKey);
-            } else {
-                App.dailyLogs[dateKey] = App.dailyLogs[dateKey].filter(t => !group.includes(t));
-                App.dailyLogs[dateKey].push(tagKey);
-            }
-        } else {
-            // Checkbox behavior for others
-            const idx = App.dailyLogs[dateKey].indexOf(tagKey);
-            if (idx > -1) App.dailyLogs[dateKey].splice(idx, 1); else App.dailyLogs[dateKey].push(tagKey);
-        }
+        await commitChange([STORES.LOGS], () => {
+            if (!App.dailyLogs[dateKey]) App.dailyLogs[dateKey] = [];
 
-        if (App.dailyLogs[dateKey].length === 0) delete App.dailyLogs[dateKey];
-        await TaharaDB.set(STORES.LOGS, App.dailyLogs);
+            if (group) {
+                // Radio behavior for groups
+                if (App.dailyLogs[dateKey].includes(tagKey)) {
+                    App.dailyLogs[dateKey] = App.dailyLogs[dateKey].filter(t => t !== tagKey);
+                } else {
+                    App.dailyLogs[dateKey] = App.dailyLogs[dateKey].filter(t => !group.includes(t));
+                    App.dailyLogs[dateKey].push(tagKey);
+                }
+            } else {
+                // Checkbox behavior for others
+                const idx = App.dailyLogs[dateKey].indexOf(tagKey);
+                if (idx > -1) App.dailyLogs[dateKey].splice(idx, 1); else App.dailyLogs[dateKey].push(tagKey);
+            }
+
+            if (App.dailyLogs[dateKey].length === 0) delete App.dailyLogs[dateKey];
+        });
 
         renderLogUI();
         renderCalendar();
@@ -1128,22 +1248,22 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
 
     async function deleteSpecificEntry(index) {
         showConfirmModal("delete_title", "delete_confirm", "btn_delete", async () => {
-            App.history.splice(index, 1);
+            const saved = await commitChange([STORES.HISTORY, STORES.STATUS], () => {
+                App.history.splice(index, 1);
 
-            // If we deleted the "active" status (index 0), update current app state
-            if (index === 0) {
-                if (App.history.length > 0) {
-                    App.status = App.history[0].status;
-                    App.lastChanged = App.history[0].time;
-                } else {
-                    App.status = "purity";
-                    App.lastChanged = new Date().toISOString();
+                // If we deleted the "active" status (index 0), update current app state
+                if (index === 0) {
+                    if (App.history.length > 0) {
+                        App.status = App.history[0].status;
+                        App.lastChanged = App.history[0].time;
+                    } else {
+                        App.status = "purity";
+                        App.lastChanged = new Date().toISOString();
+                    }
                 }
-            }
-
-            await saveState();
+            });
             syncStatusStateUI({includeHistory: true});
-            showToast("toast_entry_deleted", "neutral");
+            if (saved) showToast("toast_entry_deleted", "neutral");
         });
     }
 
@@ -1173,18 +1293,16 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         updateLiveCounter();
     }
 
-    async function saveState() {
-        await TaharaDB.set(STORES.HISTORY, App.history);
-        await TaharaDB.set(STORES.STATUS, {status: App.status, lastChanged: App.lastChanged});
-    }
-
     async function applyStatusToggle() {
-        App.status = App.status === "purity" ? "hayd" : "purity";
-        App.lastChanged = new Date().toISOString();
-        App.history.unshift({status: App.status, time: App.lastChanged});
-        App.history.sort((a, b) => new Date(b.time) - new Date(a.time));
-        await saveState();
+        // History and status are saved together: they can never disagree after a crash.
+        const saved = await commitChange([STORES.HISTORY, STORES.STATUS], () => {
+            App.status = App.status === "purity" ? "hayd" : "purity";
+            App.lastChanged = new Date().toISOString();
+            App.history.unshift({status: App.status, time: App.lastChanged});
+            App.history.sort((a, b) => new Date(b.time) - new Date(a.time));
+        });
         syncStatusStateUI({includeHistory: true});
+        if (!saved) return;
         const statusLabel = App.status === "purity" ? S("status_purity") : S("status_hayd");
         window.announce(`${S("announce_status")} ${statusLabel}`);
         showToast("toast_status_saved", "success");
@@ -1264,10 +1382,6 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         }
     }
 
-    async function saveFasting() {
-        await TaharaDB.set(STORES.FASTING, App.fasting);
-        updateFastingUI();
-    }
 
     function updateFastingUI() {
         const remaining = App.fasting.missed - App.fasting.paid;
@@ -1281,17 +1395,21 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
     window.updateDebt = async (delta) => {
         const newVal = App.fasting.missed + delta;
         if (newVal >= 0) {
-            App.fasting.missed = newVal;
-            await saveFasting();
-            NotificationManager.scheduleFastingReminder()
+            const saved = await commitChange([STORES.FASTING], () => {
+                App.fasting.missed = newVal;
+            });
+            updateFastingUI();
+            if (saved) NotificationManager.scheduleFastingReminder();
         }
     };
     window.updatePaid = async (delta) => {
         const newVal = App.fasting.paid + delta;
         if (newVal >= 0 && newVal <= App.fasting.missed) {
-            App.fasting.paid = newVal;
-            await saveFasting();
-            NotificationManager.scheduleFastingReminder()
+            const saved = await commitChange([STORES.FASTING], () => {
+                App.fasting.paid = newVal;
+            });
+            updateFastingUI();
+            if (saved) NotificationManager.scheduleFastingReminder();
         }
     };
 
@@ -1594,10 +1712,16 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         try {
             console.log("Writing to IndexedDB...");
             // Persist all restored data directly to IndexedDB first
-            await TaharaDB.set(STORES.HISTORY, d.tahara_history);
-            await TaharaDB.set(STORES.FASTING, d.tahara_fasting || {missed: 0, paid: 0});
-            await TaharaDB.set(STORES.LOGS, d.tahara_logs || {});
-            await TaharaDB.set(STORES.STATUS, {status: d.tahara_status, lastChanged: d.tahara_last_changed});
+            // One transaction: the whole backup is applied, or nothing changes. What was
+            // stored before is kept as a copy next to the new data (key "before_restore"),
+            // so a wrong file can never destroy the only copy of the earlier data.
+            const written = await TaharaDB.setMany({
+                [STORES.HISTORY]: d.tahara_history,
+                [STORES.FASTING]: d.tahara_fasting || {missed: 0, paid: 0},
+                [STORES.LOGS]: d.tahara_logs || {},
+                [STORES.STATUS]: {status: d.tahara_status, lastChanged: d.tahara_last_changed}
+            }, {force: true, keepCopy: true});
+            if (!written) throw new Error("The backup could not be written");
 
             // Extra safety: wait for IndexedDB to breathe
             await new Promise(r => setTimeout(r, APP_TIMINGS.RESTORE_DB_SETTLE_MS));
@@ -1637,17 +1761,18 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             "delete_confirm",
             "btn_delete",
             async () => {
-                App.history.shift();
-                if (App.history.length > 0) {
-                    App.status = App.history[0].status;
-                    App.lastChanged = App.history[0].time;
-                } else {
-                    App.status = "purity";
-                    App.lastChanged = new Date().toISOString();
-                }
-                await saveState();
+                const saved = await commitChange([STORES.HISTORY, STORES.STATUS], () => {
+                    App.history.shift();
+                    if (App.history.length > 0) {
+                        App.status = App.history[0].status;
+                        App.lastChanged = App.history[0].time;
+                    } else {
+                        App.status = "purity";
+                        App.lastChanged = new Date().toISOString();
+                    }
+                });
                 syncStatusStateUI({includeHistory: true});
-                showToast("toast_entry_deleted", "neutral");
+                if (saved) showToast("toast_entry_deleted", "neutral");
             }
         );
     }
@@ -1658,8 +1783,19 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
             "clear_confirm",
             "clear_data",
             async () => {
+                if (!(await TaharaDB.clearAll())) {
+                    showToast("toast_save_failed", "error", "Could not save. Please try again.");
+                    return;
+                }
+                // The vault stays as it is. With the vault on, new entries are still
+                // encrypted, so the switch and the key must survive the reset: without
+                // them the next start could not read what is logged from now on.
+                const vaultKeys = ["tahara_vault_enabled", VAULT_KEY_ALIAS, WEBAUTHN_ID_KEY]
+                    .map((key) => [key, localStorage.getItem(key)]);
                 localStorage.clear();
-                await TaharaDB.clearAll();
+                for (const [key, value] of vaultKeys) {
+                    if (value !== null) localStorage.setItem(key, value);
+                }
                 App.history = [];
                 App.fasting = {missed: 0, paid: 0};
                 App.status = "purity";
@@ -1670,9 +1806,10 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
                 localStorage.setItem("tahara_userLang", App.currentLang);
                 localStorage.setItem("tahara_darkMode", App.isDark);
 
-                // FIXED: Explicitly save the new empty state to storage
-                await saveState();
-                await saveFasting();
+                // Explicitly save the new empty state to storage
+                await persist(ALL_STORES);
+                updateFastingUI();
+                setDataProblemBanner(false);
 
                 // Refresh the UI
                 syncStatusStateUI({includeHistory: true, includeSettings: true}); // Ensure warning dots reset
@@ -1924,6 +2061,7 @@ import {APP_LIMITS, APP_RETENTION, APP_TIMINGS, BUILTIN_FALLBACK_STRINGS} from '
         // --- 2. DATA INITIALIZATION ---
         await runDataMigrations();
         await VaultManager.init();
+        appInitialized = true;
         LifecycleManager.init();
 
         // Apply Direction & Theme immediately
