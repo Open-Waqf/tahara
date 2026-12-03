@@ -1190,20 +1190,57 @@ test.describe('Tahara E2E UX Paths', () => {
     const pad = (n) => String(n).padStart(2, '0');
     const pickerDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+    /**
+     * Writes saved data straight into the app's database, in the format of src/lib/db.js
+     * (each store keeps its value under the key "data"). With encrypt, the values are
+     * encrypted (12-byte IV + AES-GCM) with a new key, stored the way the 2.3 website vault
+     * stored it. The tests do not load the app's own modules: they are bundled.
+     */
+    async function saveStores(page, values, {encrypt = false} = {}) {
+        await page.evaluate(async ({values, encrypt}) => {
+            let key = null;
+            if (encrypt) {
+                key = await crypto.subtle.generateKey({name: 'AES-GCM', length: 256}, true, ['encrypt', 'decrypt']);
+                const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+                localStorage.setItem('tahara_master_key', btoa(String.fromCharCode(...raw)));
+            }
+            const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open('tahara_db', 1);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            for (const [store, value] of Object.entries(values)) {
+                let stored = value;
+                if (key) {
+                    const iv = crypto.getRandomValues(new Uint8Array(12));
+                    const plain = new TextEncoder().encode(JSON.stringify(value));
+                    const sealed = new Uint8Array(await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, plain));
+                    stored = new Uint8Array(iv.length + sealed.length);
+                    stored.set(iv);
+                    stored.set(sealed, iv.length);
+                }
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(store, 'readwrite');
+                    tx.objectStore(store).put(stored, 'data');
+                    tx.oncomplete = resolve;
+                    tx.onerror = () => reject(tx.error);
+                });
+            }
+            db.close();
+        }, {values, encrypt});
+    }
+
     /** A set-up app with the given history (newest first) already saved. */
     async function appWithHistory(page, history) {
         await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
         await page.goto('/');
         await page.waitForFunction(() => window.App && window.calculateStats);
-        await page.evaluate(async (history) => {
-            const {TaharaDB} = await import('./db.js');
-            await TaharaDB.setMany({
-                history,
-                status: {status: history[0]?.status || 'purity', lastChanged: history[0]?.time || new Date().toISOString()},
-                fasting: {missed: 0, paid: 0},
-                logs: {}
-            }, {force: true});
-        }, history);
+        await saveStores(page, {
+            history,
+            status: {status: history[0]?.status || 'purity', lastChanged: history[0]?.time || new Date().toISOString()},
+            fasting: {missed: 0, paid: 0},
+            logs: {}
+        });
         await page.reload();
         await page.waitForFunction((n) => window.App && window.App.history.length === n, history.length);
     }
@@ -1368,23 +1405,17 @@ test.describe('Tahara E2E UX Paths', () => {
         await page.goto('/');
         await page.waitForFunction(() => window.App && window.calculateStats);
         // The state 2.3 left on the website: key in the browser, data encrypted.
-        await page.evaluate(async () => {
-            const {TaharaCrypto} = await import('./crypto.js');
-            const {TaharaDB} = await import('./db.js');
-            const key = await TaharaCrypto.generateKey();
-            const raw = await TaharaCrypto.exportKey(key);
-            localStorage.setItem('tahara_master_key', btoa(String.fromCharCode(...raw)));
+        await page.evaluate(() => {
             localStorage.setItem('tahara_webauthn_id', btoa('\x01\x02\x03\x04'));
             localStorage.setItem('tahara_vault_enabled', 'true');
-            TaharaDB.setVaultKey(key);
-            const time = new Date(Date.now() - 3600000).toISOString();
-            await TaharaDB.setMany({
-                history: [{status: 'hayd', time}],
-                status: {status: 'hayd', lastChanged: time},
-                fasting: {missed: 0, paid: 0},
-                logs: {}
-            }, {force: true});
         });
+        const time = new Date(Date.now() - 3600000).toISOString();
+        await saveStores(page, {
+            history: [{status: 'hayd', time}],
+            status: {status: 'hayd', lastChanged: time},
+            fasting: {missed: 0, paid: 0},
+            logs: {}
+        }, {encrypt: true});
         expect(await getIndexedDBData(page, 'history')).toBeInstanceOf(Object);
 
         await page.reload();
@@ -1480,11 +1511,8 @@ test.describe('Tahara E2E UX Paths', () => {
         await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
         await page.goto('/');
         await page.waitForFunction(() => window.App && window.calculateStats);
-        await page.evaluate(async () => {
-            const {TaharaDB} = await import('./db.js');
-            await TaharaDB.setMany({fasting: {missed: 3, paid: 1}}, {force: true});
-            localStorage.removeItem('tahara_fasting_reminder');
-        });
+        await saveStores(page, {fasting: {missed: 3, paid: 1}});
+        await page.evaluate(() => localStorage.removeItem('tahara_fasting_reminder'));
         await page.reload();
         await page.waitForFunction(() => window.__notifs.scheduled.some((n) => n.id === 2));
         const calls = await page.evaluate(() => window.__notifs);

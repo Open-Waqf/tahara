@@ -1,7 +1,7 @@
 // engine.test.js
 import {describe, expect, it} from 'vitest';
-import {TaharaEngine} from './www/engine.js';
-import {FiqhRules} from './www/rules.js';
+import {TaharaEngine} from './src/lib/engine.js';
+import {FiqhRules} from './src/lib/rules.js';
 import vectors from './tests/fiqh-vectors.json';
 
 describe('TaharaEngine.calculateAverages', () => {

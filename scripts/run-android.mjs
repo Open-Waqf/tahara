@@ -138,6 +138,7 @@ const cssWatcher = spawn(
     ['tailwindcss', '-i', './www/input.css', '-o', './www/compiled.css', '--watch'],
     {cwd: ROOT, stdio: 'ignore'},
 );
+const jsWatcher = spawn('node', ['scripts/build-js.cjs', '--watch'], {cwd: ROOT, stdio: 'inherit'});
 
 // Ctrl+C reaches `cap run` too: it puts the normal config back, then exits. Wait for that.
 process.on('SIGINT', () => {});
@@ -163,12 +164,13 @@ const cap = spawn(
 cap.on('exit', (code) => {
     stopServer();
     cssWatcher.kill();
+    jsWatcher.kill();
     // 130 = stopped with Ctrl+C, which is the normal way to end a live session.
     if (code !== 0 && code !== null && code !== 130) {
         console.error('\n✖ `cap run --live-reload` failed (see above).');
         process.exit(1);
     }
-    // Watch mode writes unminified CSS: put the production build back.
+    // Watch mode writes unminified CSS and JS: put the production build back.
     spawnSync('npm', ['run', 'build'], {cwd: ROOT, stdio: 'ignore'});
     console.log('\n✓ Live session ended. The app on the phone still loads from this computer:');
     console.log('  run `npm run android:run` once to install the normal build again.');

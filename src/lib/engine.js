@@ -1,7 +1,7 @@
 /**
  * Tahara Fiqh Engine
- * A stateless calculator that processes history and rule schemas.
- * AC 2: Stateless Engine - contains zero hardcoded madhhab references or duration values.
+ * Pure functions over the history and the limits of one school (rules.js).
+ * No school names and no limits are written here: they all come from rules.js.
  */
 
 export const TaharaEngine = {

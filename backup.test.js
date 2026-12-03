@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {normalizeBackupData} from './www/backup.js';
-import {APP_LIMITS} from './www/constants.js';
+import {normalizeBackupData} from './src/lib/backup.js';
+import {APP_LIMITS} from './src/lib/constants.js';
 
 describe('normalizeBackupData', () => {
     it('rejects invalid top-level payloads', () => {

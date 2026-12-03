@@ -9,7 +9,6 @@ const OUTPUT_FILE = path.join(WWW_DIR, 'sw-assets.js');
 
 const EXCLUDED_FILES = new Set([
     'input.css',
-    'tailwind.config.js',
     'sw.js',
     'sw-assets.js'
 ]);

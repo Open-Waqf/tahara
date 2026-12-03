@@ -30,5 +30,10 @@ Thumbs.db
 GEMINI.md
 AGENTS.md
 
+# Made by `npm run build` (never edit them; the sources are src/ and www/input.css)
+www/script.js
+www/compiled.css
+www/sw-assets.js
+
 # Release build output
 android/app/release/

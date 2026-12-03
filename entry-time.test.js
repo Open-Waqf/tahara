@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {agoParts, checkEntryTime, dayWord, entryTimeLimits, localDateTime, pickerValues} from './www/entry-time.js';
+import {agoParts, checkEntryTime, dayWord, entryTimeLimits, localDateTime, pickerValues} from './src/lib/entry-time.js';
 
 const now = new Date(2026, 11, 3, 15, 0);
 const history = [

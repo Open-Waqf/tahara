@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {migrateLegacyLocalStorageToIndexedDB, STORES, TaharaDB} from './www/db.js';
-import {TaharaCrypto} from './www/crypto.js';
+import {migrateLegacyLocalStorageToIndexedDB, STORES, TaharaDB} from './src/lib/db.js';
+import {TaharaCrypto} from './src/lib/crypto.js';
 
 function mockDbGet(result, shouldError = false) {
     return {

@@ -1,6 +1,7 @@
-/* Only www/ is scanned for class names. Without source(), Tailwind reads every file in the
-   repo, so a word in a script or a document could add or remove CSS. */
+/* Only www/ and the app code in src/ are scanned for class names. Without source(), Tailwind
+   reads every file in the repo, so a word in a script or a document could add or remove CSS. */
 @import "tailwindcss" source("./");
+@source "../src";
 
 /* Force Tailwind to use the .dark class instead of system settings */
 @custom-variant dark (&:where(.dark, .dark *));

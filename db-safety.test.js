@@ -2,8 +2,8 @@
 // Rule: never delete or replace what could not be read; a save is all or nothing.
 import {IDBFactory} from 'fake-indexeddb';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {TaharaCrypto} from './www/crypto.js';
-import {STORES, TaharaDB} from './www/db.js';
+import {TaharaCrypto} from './src/lib/crypto.js';
+import {STORES, TaharaDB} from './src/lib/db.js';
 
 globalThis.window ??= globalThis;
 
