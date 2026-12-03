@@ -1,24 +1,47 @@
-# Fiqh Engine Governance & Sources
+# Fiqh limits: sources and changes
 
-This document outlines the governance structure for the religious calculation engine used in Tahara. All implementations must adhere to the citations and processes defined herein to ensure accuracy and transparency (Amanah).
+Tahara counts days and shows the limits of the school the user chose. It never gives a
+ruling: when a limit is crossed, it shows the fact and says "ask a scholar". This file says
+where the limits come from and how they may change.
 
-## 1. Primary Sources (Citations)
+## 1. Sources
 
-The Tahara engine is a mathematical implementation of the specific limits defined in the following recognized classical texts:
+Each school's limits come from one classical book. The app shows the book's name next to
+the limits.
 
-| Madhhab | Primary Source Text | Key Rule Thresholds |
-| :--- | :--- | :--- |
-| **Hanafi** | *Mukhtasar al-Quduri* | Max 10 days (240h), Min 3 days (72h), Min Tuhr 15 days. |
-| **Shafi'i** | *Minhaj al-Talibin* (Imam al-Nawawi) | Max 15 days (360h), Min 1 day (24h), Min Tuhr 15 days. |
-| **Maliki** | *Mukhtasar Khalil* | Max 15 days (General) or Habit + 3 days (Mu'tada), No Min, Min Tuhr 15 days. |
-| **Hanbali** | *Zad al-Mustaqni'* | Max 15 days, Min 1 day (24h), Min Tuhr 13 days. |
+| School | Book | Shortest hayd | Longest hayd | Shortest purity between two hayd |
+| :--- | :--- | :--- | :--- | :--- |
+| **Hanafi** | *Mukhtasar al-Quduri* | 3 days | 10 days | 15 days |
+| **Shafi'i** | *Minhaj al-Talibin* (al-Nawawi) | 1 day | 15 days | 15 days |
+| **Maliki** | *Mukhtasar Khalil* | no minimum | the user's usual length + 3 days, at most 15 | 15 days |
+| **Hanbali** | *Zad al-Mustaqni'* | 1 day | 15 days | 13 days |
 
-## 2. Decision Making & Disagreements
+The numbers are in `src/lib/rules.js`. The engine (`src/lib/engine.js`) compares the
+user's history with them and reports facts only. A day is 24 hours, counted from the logged
+time. A limit is crossed only when it is passed: exactly 10 days is not more than 10 days.
 
-1. **Standardization:** In cases of differing opinions within a Madhhab (ikhtilaf), Tahara defaults to the *Mashhur* (most well-known) or *Mu'tamad* (relied-upon) position of the school to provide a stable baseline for users.
-2. **Review Board:** Changes to the `rules.js` logic require a code review against the cited source text.
-3. **Scholar Consultation:** For complex edge cases, the project consults with qualified graduates of recognized Islamic institutions.
+"I am not sure" (no school) counts the days and shows no limit.
 
-## 3. Transparency (Open Audit)
+## 2. Review
 
-All logic is exposed in `www/engine.js` and `www/rules.js`. Independent scholars and developers are encouraged to audit the mathematical implementation against the cited sources using the public Test-Vector Corpus (`tests/fiqh-vectors.json`).
+**No scholar has reviewed these limits yet.** They were taken from the books above by the
+developers. Within a school there can be more than one view; the app shows one, and does
+not claim it is the only one.
+
+## 3. Changing a limit
+
+A change to `src/lib/rules.js` needs, in the same pull request:
+
+1. the book, with the chapter or page, that supports the new value;
+2. updated or new cases in `tests/fiqh-vectors.json` (see [VECTORS.md](VECTORS.md)), so
+   `npm run check` proves the engine follows the new value;
+3. if possible, the name of a qualified scholar who reviewed it.
+
+Texts shown to users stay factual: what was counted, which limit, which book. They do not
+tell anyone to pray, fast or make ghusl.
+
+## 4. Open audit
+
+All the logic is in `src/lib/engine.js` and `src/lib/rules.js`. Scholars and developers are
+welcome to check it against the books with the test cases in `tests/fiqh-vectors.json`, and
+to open an issue when something is wrong.

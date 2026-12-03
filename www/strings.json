@@ -7,7 +7,7 @@
   },
   "en": {
     "app_title": "Tahara - Islamic Purity & Salah Tracker",
-    "app_desc": "A private, offline-first Islamic Purity tracker. Manage your states of Hayd and Tuhr with certainty. No ads, no tracking, 100% private.",
+    "app_desc": "A private, offline tracker for hayd and tuhr. It counts your days and shows the limits of your school, with their source. No ads, no tracking, 100% private.",
     "app_keywords": "Tahara, Islamic Purity, Salah Tracker, Hayd, Tuhr, Ghusl, Fiqh, Muslim App, Private, Offline",
     "app_name": "Tahara",
     "current_status": "Today",
@@ -220,7 +220,7 @@
   },
   "ar": {
     "app_title": "طهارة - تطبيق متابعة الحيض والطهر",
-    "app_desc": "تطبيق إسلامي خاص لتتبع حالات الطهارة والحيض. احسبي أيام القضاء والصلاة بدقة وخصوصية تامة. بدون إعلانات، يعمل بدون إنترنت.",
+    "app_desc": "تطبيق خاص لمتابعة أيام الحيض والطهر، يعمل دون إنترنت. يحسب أيامك ويعرض حدود مذهبك مع مصدرها. بدون إعلانات ولا تتبع.",
     "app_keywords": "طهارة, حيض, نفاس, استحاضة, صلاة, صيام, قضاء, رمضان, تطبيق إسلامي, دورة شهرية",
     "app_name": "طهارة",
     "current_status": "اليوم",
@@ -433,7 +433,7 @@
   },
   "fr": {
     "app_title": "Tahara - Suivi de Pureté Islamique",
-    "app_desc": "Un tracker de pureté islamique privé et hors ligne. Gérez vos états de Hayd et Tuhr avec certitude. Sans publicité, 100% privé.",
+    "app_desc": "Un suivi privé et hors ligne du hayd et du tuhr. Il compte vos jours et montre les limites de votre école, avec leur source. Sans publicité ni pistage, 100% privé.",
     "app_keywords": "Tahara, Pureté, Islam, Règles, Hayd, Tuhr, Prière, Jeûne, Ramadan, Menstruation, Application Musulmane",
     "app_name": "Tahara",
     "current_status": "Aujourd'hui",
@@ -646,7 +646,7 @@
   },
   "es": {
     "app_title": "Tahara - Rastreador de Pureza Islámica",
-    "app_desc": "Rastreador de pureza islámica privado y sin conexión. Gestiona tus estados de Hayd y Tuhr con certeza. Sin anuncios, 100% privado.",
+    "app_desc": "Un registro privado y sin conexión del hayd y el tuhr. Cuenta tus días y muestra los límites de tu escuela, con su fuente. Sin anuncios ni rastreo, 100% privado.",
     "app_keywords": "Tahara, Pureza, Islam, Menstruación, Hayd, Tuhr, Salah, Oración, Ramadán, App Musulmana",
     "app_name": "Tahara",
     "current_status": "Hoy",
@@ -859,7 +859,7 @@
   },
   "it": {
     "app_title": "Tahara - Tracker di Purezza Islamica",
-    "app_desc": "Tracker di purezza islamica privato e offline. Gestisci i tuoi stati di Hayd e Tuhr con certezza. Nessuna pubblicità, 100% privato.",
+    "app_desc": "Un diario privato e offline di hayd e tuhr. Conta i tuoi giorni e mostra i limiti della tua scuola, con la loro fonte. Niente pubblicità né tracciamento, 100% privato.",
     "app_keywords": "Tahara, Purezza, Islam, Mestruazioni, Hayd, Tuhr, Preghiera, Salah, Ramadan, App Musulmana",
     "app_name": "Tahara",
     "current_status": "Oggi",

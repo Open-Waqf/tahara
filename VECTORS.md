@@ -39,7 +39,7 @@ A vector is one user scenario:
 
 ## 4. What is not decided here
 
-The limits themselves are in `www/rules.js`, one cited book per school. No scholar has reviewed
+The limits themselves are in `src/lib/rules.js`, one cited book per school. No scholar has reviewed
 them yet. Open points, written down so they are not forgotten:
 
 * whether "10 days" means exactly 240 hours or 10 calendar days;
@@ -48,5 +48,5 @@ them yet. Open points, written down so they are not forgotten:
 
 ## 5. Auditing the engine
 
-Compare the limits in `www/rules.js` and the expected facts in the JSON file with the cited
+Compare the limits in `src/lib/rules.js` and the expected facts in the JSON file with the cited
 books. If something is wrong, please open an issue.

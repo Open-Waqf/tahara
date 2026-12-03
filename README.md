@@ -1,6 +1,8 @@
 # Tahara (طهارة) - Private Islamic Purity Tracker
 
-Tahara is a professional-grade, privacy-focused, offline-first Progressive Web App (PWA) designed to help Muslim women track their purity states (Hayd/Tuhr) and determine Salah/Fasting eligibility with precision and security.
+Tahara is a private, offline app for Muslim women to track hayd and tuhr. It counts the
+days, shows the limits of the chosen school with their source, and keeps a ledger of fasts
+to make up. It runs as a website (PWA) and as an Android app. It gives facts, never rulings.
 
 > This project is part of the **Open Waqf** umbrella (open-waqf.org). 
 > Global organization principles (Amanah, Universal Benefit, Offline-First) apply.
@@ -22,22 +24,23 @@ Tahara is a professional-grade, privacy-focused, offline-first Progressive Web A
 
 ## 🛠️ Tech Stack
 
-* **Core:** Vanilla JavaScript (ES Modules), HTML5, CSS3 (No frameworks).
-* **Styling:** Tailwind CSS v4 (Minified).
-* **Storage:** **IndexedDB** (Sensitive data) + LocalStorage (Settings).
-* **Platform:** PWA + **Capacitor v8** (Native Android/iOS integration).
+* **Core:** plain JavaScript (ES modules, no framework), bundled into one file by esbuild.
+* **Styling:** Tailwind CSS v4.
+* **Storage:** **IndexedDB** (the data) + localStorage (settings).
+* **Platform:** website (PWA) + **Capacitor 8** for the Android app. There is no iOS app.
 
 ## 📉 Low-Connectivity & Global Access Standards
 
-Tahara is engineered for high performance in resource-constrained environments:
-* **DIST-01:** Fully functional on **Android Go** devices (512MB RAM).
-* **DIST-02:** Total install size (PWA cache) is under **500 KB**. 
-* **DIST-03:** Support for **Direct APK Distribution** for markets without Google Play access.
-* **Performance Budget:** Strict **35kB JS** and **20kB CSS** limits per build (compressed).
+Tahara is built for slow phones and poor connections:
+* **Small:** everything the website keeps for offline use is under 1 MB (about 0.9 MB, most
+  of it icons and the Arabic font). `npm run check` fails above 1 MB.
+* **Size budget:** at most 35 kB of JavaScript and 20 kB of CSS (compressed). `npm run check`
+  fails above that.
+* **Light on memory:** the database is closed while the app is in the background.
 
 ## 🏗️ Architectural Pillars
 
-* **Stateless Engine**: All calculations are "pure functions" in `engine.js`, making them independently auditable and testable.
+* **Pure engine**: all fiqh counting is pure functions in `src/lib/engine.js`, tested on their own.
 * **Data Amanah**: Strict schema migrations (`runDataMigrations`) ensure data integrity across app updates.
 * **Zero-Cloud Policy**: No external APIs, CDNs, or tracking scripts. All assets are local.
 * **Auditability**: Scholars and developers can verify the engine using the [Synthetic Test-Vector Corpus](VECTORS.md).
@@ -45,11 +48,17 @@ Tahara is engineered for high performance in resource-constrained environments:
 ## 🧪 Documentation & Audit
 
 For legal, religious, and technical governance, please refer to:
-* **[GOVERNANCE.md](GOVERNANCE.md):** Detailed Fiqh sources and calculation logic.
+* **[GOVERNANCE.md](GOVERNANCE.md):** where the fiqh limits come from and how to change them.
 * **[FIQH_CONTRIBUTORS.md](FIQH_CONTRIBUTORS.md):** Legal clarity on religious expertise and non-commercial use.
 * **[VECTORS.md](VECTORS.md):** Guide for auditing the mathematical engine against classical sources.
+* **[docs/MAINTAINING.md](docs/MAINTAINING.md):** the project's status, where the code is, and the open points.
 
 ## 🚀 Development
+
+The code: `src/script.js` starts the app, `src/app/` holds the screens (one file per part,
+shared state in `src/app/state.js`), `src/lib/` the pure code with unit tests (fiqh engine
+and limits, storage, encryption, backup). `www/` holds the page, the texts
+(`strings.json`), the styles (`input.css`) and the icons.
 
 You need Node.js 24 or newer (see `.nvmrc`). For the Android app you also need a JDK
 (17 or 21) and the Android SDK; the scripts find them in `JAVA_HOME`, `~/.jdks`,
@@ -63,8 +72,9 @@ npm run check        # everything before a commit: build, unit tests, size, brow
 
 `npm run check` runs, in order:
 
-1. `npm run build`: the CSS (Tailwind, only `www/` is scanned) and the offline file list
-   (`www/sw-assets.js`).
+1. `npm run build`: the JavaScript bundle (`src/` -> `www/script.js`, esbuild), the CSS
+   (Tailwind, only `www/` and `src/` are scanned) and the offline file list
+   (`www/sw-assets.js`). These three files are made by the build and are not in git.
 2. Unit tests (Vitest, the `*.test.js` files): the fiqh engine, storage, backup and restore.
 3. The size budget (`scripts/check-size.mjs`).
 4. Browser tests (Playwright, `tests/`), on a phone screen. The first time, install the
@@ -112,7 +122,7 @@ App icons: `npx @capacitor/assets generate --android` (from `assets/`).
 
 ## 🧱 How your data is kept safe
 
-The rules the storage code follows (`www/db.js`, tested in `db-safety.test.js` and in the
+The rules the storage code follows (`src/lib/db.js`, tested in `db-safety.test.js` and in the
 "Data safety" browser tests):
 
 * **Never replace what could not be read.** Reading tells "nothing saved" apart from
