@@ -62,15 +62,17 @@
 <main id="mainContainer" class="flex-1 overflow-y-auto px-6 pb-6 pt-4 relative z-10 w-full sm:max-w-md sm:mx-auto">
     <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <div id="view-home" class="view-section flex flex-col items-center justify-center min-h-[60vh] animate-fade-in">
-        <div class="status-orb animate-fade-in mt-8">
+        <div class="status-orb animate-fade-in">
             <span class="text-xs uppercase tracking-[0.2em] text-rose-300 mb-2 font-bold"
                   data-i18n="current_status">Today</span>
             <div id="current-state-text" class="text-3xl font-black text-rose-500">Purity</div>
             <div id="time-elapsed" class="mt-4 text-[11px] text-rose-400 font-medium tracking-wide">0d 0h 0m 0s</div>
         </div>
-        <p class="max-w-xs text-sm text-center text-slate-500 dark:text-slate-400 mt-8 mb-10" data-i18n="status_desc">You are eligible for
-            Prayer and Fasting.
-        </p>
+        <div id="factCard" class="max-w-xs w-full text-center mt-2 mb-6">
+            <p id="factMain" class="text-base font-bold text-slate-700 dark:text-slate-100"></p>
+            <p id="factLimit" class="hidden text-sm text-slate-500 dark:text-slate-400 mt-1"></p>
+            <p id="factNote" class="hidden text-sm font-bold text-rose-600 dark:text-rose-300 mt-2"></p>
+        </div>
         <button class="action-btn" id="mainActionBtn">Flow started now</button>
         <button id="earlierBtn" type="button"
                 class="mt-2 px-4 py-3 text-sm font-bold underline underline-offset-4 text-rose-500 dark:text-rose-300">It started earlier</button>
@@ -115,7 +117,7 @@
             <span class="block text-xs uppercase tracking-widest text-slate-400 font-bold mb-1"
                   data-i18n="next_period">Next Expected</span>
             <span id="nextPeriodText" class="text-lg font-bold text-slate-600 dark:text-slate-200">--</span>
-            <p class="text-[11px] text-slate-400 mt-1 leading-tight" data-i18n="prediction_disclaimer">Estimated based on your history. Not a fiqh determination.</p>
+            <p class="text-[11px] text-slate-400 mt-1 leading-tight" data-i18n="prediction_disclaimer">Estimated from your history. Not a fiqh ruling.</p>
         </div>
 
         <div id="calendar-container"
@@ -231,7 +233,7 @@
                         <span class="text-sm font-bold text-slate-700 dark:text-slate-200 block"
                               data-i18n="madhhab_select">Calculation Method</span>
                         <span class="text-xs text-slate-500 dark:text-slate-400 block" data-i18n="madhhab_desc">Select your school of jurisprudence.</span>
-                        <span id="madhhabSource" class="text-xs text-slate-500 dark:text-slate-400 block mt-1"></span>
+
                     </div>
                     <select id="madhhabSelect"
                             class="bg-white dark:bg-[#1a1617] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-1.5 text-xs font-bold outline-none focus:border-rose-400">
@@ -242,6 +244,7 @@
                         <option value="none" data-i18n="madhhab_none">I am not sure</option>
                     </select>
                 </div>
+                <p id="madhhabLimits" class="hidden text-sm text-slate-600 dark:text-slate-300 mt-3 whitespace-pre-line"></p>
                 <div id="habitContainer" class="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 hidden">
                     <div class="flex justify-between items-center">
                         <div>

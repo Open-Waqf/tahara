@@ -110,20 +110,20 @@ describe('Fiqh Vector Corpus Tests', () => {
         it(`${vector.id}: ${vector.description}`, () => {
             const now = new Date(vector.now || Date.now());
             const history = vector.history;
-            const status = history[0].status;
-            const lastChanged = history[0].time;
 
             if (vector.expected) {
                 Object.keys(vector.expected).forEach(madhhab => {
                     const rules = FiqhRules[madhhab].rules;
                     const habitDays = vector.habitDays || 6;
-                    const ctx = TaharaEngine.getFiqhContext(status, lastChanged, now, rules, habitDays);
-                    
-                    expect(ctx.ruleKey, `Madhhab: ${madhhab}`).toBe(vector.expected[madhhab].ruleKey);
-                    expect(ctx.isWarning, `Madhhab: ${madhhab}`).toBe(vector.expected[madhhab].isWarning);
-                    
-                    if (vector.expected[madhhab].isAlert !== undefined) {
-                        expect(ctx.isAlert, `Madhhab: ${madhhab}`).toBe(vector.expected[madhhab].isAlert);
+                    const facts = TaharaEngine.getFacts(history, now, rules, habitDays);
+                    const want = vector.expected[madhhab];
+
+                    expect(facts.pastMax, `${madhhab}: pastMax`).toBe(want.pastMax);
+                    expect(facts.shortPurityMs !== null, `${madhhab}: shortPurity`).toBe(want.shortPurity);
+                    expect(facts.shortHaydMs !== null, `${madhhab}: shortHayd`).toBe(want.shortHayd);
+                    expect(facts.longHaydMs !== null, `${madhhab}: longHayd`).toBe(want.longHayd);
+                    if (want.dayNumber !== undefined) {
+                        expect(facts.dayNumber, `${madhhab}: dayNumber`).toBe(want.dayNumber);
                     }
                 });
             }
@@ -140,49 +140,60 @@ describe('Fiqh Vector Corpus Tests', () => {
     });
 });
 
-describe('Fiqh-Symptom Independence', () => {
-    it('does not change Fiqh context when symptoms like spotting are present', () => {
-        const history = [{status: 'purity', time: new Date().toISOString()}];
-        // Mocking a log entry with spotting
-        const dailyLogs = {
-            [new Date().toISOString().split('T')[0]]: ['sym_spotting', 'col_brown']
-        };
-        
-        // The engine doesn't even take logs as input, confirming independence by design
-        const context = TaharaEngine.getFiqhContext('purity', history[0].time, new Date(), FiqhRules['hanafi'].rules);
-        
-        expect(context.ruleKey).not.toBe('msg_hayd_generic');
-        expect(context.ruleKey).toContain('purity');
-    });
-});
+describe('TaharaEngine.getFacts', () => {
+    const DAY = 86400000;
+    const now = new Date('2026-03-12T19:00:00.000Z');
 
-describe('TaharaEngine.getFiqhContext edge handling', () => {
-    it('clamps negative day drift to day 0 when device clock is skewed', () => {
-        const now = new Date('2026-03-03T10:00:00.000Z');
-        const futureLastChanged = '2026-03-05T10:00:00.000Z';
-        const ctx = TaharaEngine.getFiqhContext('purity', futureLastChanged, now, FiqhRules.hanafi.rules);
-
-        expect(ctx.days).toBe(0);
-        expect(ctx.isAlert).toBe(true);
-        expect(ctx.ruleKey).toContain('msg_purity_day0');
+    it('does not depend on the time of day: only on how long the state has lasted', () => {
+        // The old code named prayers from the clock at reading time. No such output exists now.
+        const history = [{status: 'purity', time: '2026-03-12T06:30:00.000Z'}];
+        const morning = TaharaEngine.getFacts(history, new Date('2026-03-12T07:00:00.000Z'), FiqhRules.hanafi.rules);
+        const evening = TaharaEngine.getFacts(history, now, FiqhRules.hanafi.rules);
+        expect(Object.keys(morning).sort()).toEqual(Object.keys(evening).sort());
+        expect({...morning, elapsedMs: 0}).toEqual({...evening, elapsedMs: 0});
+        expect(JSON.stringify(morning)).not.toMatch(/pray|fajr|zuhr|asr|maghrib|isha|msg_/i);
     });
 
-    it('handles invalid lastChanged timestamps safely', () => {
-        const now = new Date('2026-03-03T10:00:00.000Z');
-        const ctx = TaharaEngine.getFiqhContext('hayd', 'not-a-date', now, FiqhRules.hanafi.rules);
-
-        expect(ctx.days).toBe(0);
-        expect(ctx.ruleKey).toBe('msg_hayd_early');
-        expect(ctx.isWarning).toBe(false);
+    it('gives the same kind of answer for every school: facts, never an instruction', () => {
+        const history = [{status: 'hayd', time: new Date(now.getTime() - 20 * DAY).toISOString()}];
+        for (const madhhab of Object.keys(FiqhRules)) {
+            const facts = TaharaEngine.getFacts(history, now, FiqhRules[madhhab].rules, 6);
+            expect(facts.pastMax, madhhab).toBe(true);
+            expect(facts.dayNumber, madhhab).toBe(21);
+        }
     });
-});
 
-describe('TaharaEngine.getFiqhContext with no school chosen', () => {
-    it('shows no school limit warning, even after 20 days', () => {
-        const now = new Date(2026, 11, 3, 12, 0);
-        const started = new Date(now.getTime() - 20 * 86400000);
-        const ctx = TaharaEngine.getFiqhContext('hayd', started, now, null);
-        expect(ctx.isWarning).toBe(false);
-        expect(ctx.ruleKey).toBe('msg_hayd_generic');
+    it('with no school chosen it only counts the days', () => {
+        const history = [{status: 'hayd', time: new Date(now.getTime() - 20 * DAY).toISOString()}];
+        const facts = TaharaEngine.getFacts(history, now, null);
+        expect(facts).toMatchObject({
+            status: 'hayd', dayNumber: 21, pastMax: false,
+            maxHaydMs: null, minHaydMs: null, minTuhrMs: null,
+            shortPurityMs: null, shortHaydMs: null, longHaydMs: null
+        });
+    });
+
+    it('with no entry yet there is no status', () => {
+        expect(TaharaEngine.getFacts([], now, FiqhRules.hanafi.rules).status).toBeNull();
+    });
+
+    it('reads the newest entry by time, whatever the order of the list', () => {
+        const history = [
+            {status: 'hayd', time: '2026-03-01T10:00:00.000Z'},
+            {status: 'purity', time: '2026-03-06T10:00:00.000Z'}
+        ];
+        expect(TaharaEngine.getFacts(history, now, FiqhRules.hanafi.rules).status).toBe('purity');
+    });
+
+    it('never goes negative when the phone clock is behind the last entry', () => {
+        const history = [{status: 'purity', time: '2026-03-15T10:00:00.000Z'}];
+        const facts = TaharaEngine.getFacts(history, now, FiqhRules.hanafi.rules);
+        expect(facts.elapsedMs).toBe(0);
+        expect(facts.dayNumber).toBe(1);
+    });
+
+    it('survives an entry with an unreadable time', () => {
+        const facts = TaharaEngine.getFacts([{status: 'hayd', time: 'not-a-date'}], now, FiqhRules.hanafi.rules);
+        expect(facts).toMatchObject({status: 'hayd', dayNumber: 1, pastMax: false});
     });
 });

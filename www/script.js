@@ -57,7 +57,6 @@ import {agoParts, checkEntryTime, dayWord, entryTimeLimits, localDateTime, picke
     const startedOnboarded = localStorage.getItem("tahara_onboarded") === "true";
     const isNativePlatform = () => !!(window.Capacitor && window.Capacitor.isNativePlatform());
 
-    let cachedDescText = null;
 
     // E3: Local Error Logger
     const ErrorLog = {
@@ -696,10 +695,25 @@ import {agoParts, checkEntryTime, dayWord, entryTimeLimits, localDateTime, picke
 
         const madhhabSelect = el("madhhabSelect");
         if (madhhabSelect) madhhabSelect.value = App.madhhab;
-        const madhhabSource = el("madhhabSource");
-        if (madhhabSource) {
-            const rules = FiqhRules[App.madhhab];
-            madhhabSource.textContent = rules ? `${S("fiqh_source_label")} ${S(rules.sourceKey)}` : "";
+        // The limits the app uses for the chosen school, with the book they are taken from.
+        const madhhabLimits = el("madhhabLimits");
+        if (madhhabLimits) {
+            const rules = getRules();
+            const lines = [];
+            if (rules) {
+                lines.push(rules.minHaydMs > 0
+                    ? S("limit_min_hayd").replace("%days%", formatDays(rules.minHaydMs))
+                    : S("limit_no_min_hayd"));
+                lines.push(rules.dynamicMaxHayd
+                    ? S("limit_max_hayd_habit").replace("%max%", formatDays(rules.maxHaydMs))
+                    : S("limit_max_hayd").replace("%days%", formatDays(rules.maxHaydMs)));
+                lines.push(S("limit_min_tuhr").replace("%days%", formatDays(rules.minTuhrMs)));
+                lines.push(sourceLine());
+            } else {
+                lines.push(S("limit_none"));
+            }
+            madhhabLimits.textContent = lines.join("\n");
+            madhhabLimits.classList.remove("hidden");
         }
 
         // Maliki Habit Input Visibility
@@ -935,34 +949,85 @@ import {agoParts, checkEntryTime, dayWord, entryTimeLimits, localDateTime, picke
     }
     window.calculateStats = calculateStats;
 
-    function updateContextMessage() {
-        if (!cachedDescText) cachedDescText = document.querySelector("[data-i18n='status_desc']");
-        if (!cachedDescText) return;
+    // "10 days", "1 day", "18 hours", in the app language.
+    function formatUnit(value, unit) {
+        try {
+            return new Intl.NumberFormat(App.currentLang, {style: 'unit', unit, unitDisplay: 'long'}).format(value);
+        } catch {
+            return `${value} ${unit}`;
+        }
+    }
 
-        if (App.history.length === 0) {
-            const welcomeMsg = S("msg_welcome");
-            if (cachedDescText.innerText !== welcomeMsg) {
-                cachedDescText.innerText = welcomeMsg;
-                cachedDescText.classList.remove("text-amber-600", "text-rose-600", "font-bold");
-            }
+    const DAY_MS = 86400000;
+    const formatDays = (ms) => formatUnit(Math.round(ms / DAY_MS), 'day');
+    // A measured length, never rounded up: 2 days and 20 hours is "2 days".
+    const formatLength = (ms) => ms >= DAY_MS
+        ? formatUnit(Math.floor(ms / DAY_MS), 'day')
+        : formatUnit(Math.floor(ms / 3600000), 'hour');
+
+    const schoolName = () => S(`madhhab_${App.madhhab}`);
+    const sourceLine = () => `${S("fiqh_source_label")} ${S(FiqhRules[App.madhhab].sourceKey)}.`;
+
+    function maxHaydLine(facts) {
+        if (getRules().dynamicMaxHayd) {
+            return S("fact_max_hayd_habit")
+                .replace("%school%", schoolName())
+                .replace("%max%", formatDays(getRules().maxHaydMs))
+                .replace("%days%", formatDays(facts.maxHaydMs));
+        }
+        return S("fact_max_hayd").replace("%school%", schoolName()).replace("%days%", formatDays(facts.maxHaydMs));
+    }
+
+    /**
+     * The card under the status: facts only. The day count, the limit of the chosen school
+     * with its source, and, when a limit is crossed, the fact and "ask a scholar".
+     * It never says what to pray or when: the app does not know her case.
+     */
+    function updateContextMessage() {
+        const main = el("factMain");
+        const limit = el("factLimit");
+        const note = el("factNote");
+        if (!main || !limit || !note) return;
+        const show = (node, text) => {
+            if (node.textContent !== text) node.textContent = text;
+            node.classList.toggle("hidden", !text);
+        };
+
+        const facts = TaharaEngine.getFacts(App.history, new Date(), getRules(), App.habitDays);
+        if (!facts.status) {
+            show(main, S("msg_welcome"));
+            show(limit, "");
+            show(note, "");
             return;
         }
 
-        // 1. Get the pure Fiqh context
-        const context = TaharaEngine.getFiqhContext(App.status, App.lastChanged, new Date(), getRules(), App.habitDays);
+        const isHayd = facts.status === "hayd";
+        show(main, S(isHayd ? "fact_hayd_day" : "fact_purity_day").replace("%n%", String(facts.dayNumber)));
 
-        // 2. Apply it to the DOM
-        const newMsg = S(context.ruleKey);
-        if (cachedDescText.innerText !== newMsg) {
-            cachedDescText.innerText = newMsg;
-            cachedDescText.classList.remove("text-amber-600", "text-rose-600", "font-bold");
+        let limitText = "";
+        let noteText = "";
+        if (getRules()) {
+            limitText = isHayd
+                ? maxHaydLine(facts)
+                : S("fact_min_tuhr").replace("%school%", schoolName()).replace("%days%", formatDays(facts.minTuhrMs));
+            limitText += ` ${sourceLine()}`;
 
-            if (context.isWarning) {
-                cachedDescText.classList.add("text-rose-600", "font-bold");
-            } else if (context.isAlert) {
-                cachedDescText.classList.add("text-amber-600", "font-bold");
+            if (facts.pastMax) {
+                noteText = S("note_past_max");
+            } else if (facts.shortPurityMs !== null) {
+                noteText = S("note_short_purity").replace("%length%", formatLength(facts.shortPurityMs));
+            } else if (facts.shortHaydMs !== null) {
+                noteText = S("note_short_hayd")
+                    .replace("%length%", formatLength(facts.shortHaydMs))
+                    .replace("%days%", formatDays(facts.minHaydMs));
+            } else if (facts.longHaydMs !== null) {
+                noteText = S("note_long_hayd")
+                    .replace("%length%", formatLength(facts.longHaydMs))
+                    .replace("%days%", formatDays(facts.maxHaydMs));
             }
         }
+        show(limit, limitText);
+        show(note, noteText);
     }
 
     // ==========================================

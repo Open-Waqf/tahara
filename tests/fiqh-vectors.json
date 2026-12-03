@@ -1,149 +1,501 @@
 [
   {
     "id": "vector_1",
-    "description": "Standard 11-day Hayd (exact ms), Hanafi warning check",
+    "description": "Flow of 11 days: longer than the Hanafi longest hayd (10), not the Shafi'i one (15)",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-12T10:00:00.000Z",
     "expected": {
-      "hanafi": { "ruleKey": "msg_hayd_warning_hanafi", "isWarning": true, "isAlert": false },
-      "shafi": { "ruleKey": "msg_hayd_generic", "isWarning": false, "isAlert": false }
+      "hanafi": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 12
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 12
+      }
     }
   },
   {
     "id": "vector_2",
-    "description": "Shafi'i warning at 16 days (exact ms)",
+    "description": "Flow of 16 days: longer than the longest hayd of all four schools",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-17T10:00:00.000Z",
+    "habitDays": 6,
     "expected": {
-      "hanafi": { "ruleKey": "msg_hayd_warning_hanafi", "isWarning": true, "isAlert": false },
-      "shafi": { "ruleKey": "msg_hayd_warning_shafi", "isWarning": true, "isAlert": false }
+      "hanafi": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "shafi": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "maliki": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "hanbali": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
     }
   },
   {
     "id": "vector_3",
-    "description": "Early hayd (1 day) context",
+    "description": "Flow of 1 day: no limit reached",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-02T10:00:00.000Z",
     "expected": {
-      "hanafi": { "ruleKey": "msg_hayd_early", "isWarning": false, "isAlert": false },
-      "shafi": { "ruleKey": "msg_hayd_early", "isWarning": false, "isAlert": false }
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 2
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 2
+      }
     }
   },
   {
     "id": "vector_4",
-    "description": "Purity day 0 context (morning)",
+    "description": "Purity, first day, no entry before: only the day count",
     "history": [
-      { "status": "purity", "time": "2026-03-01T02:00:00.000Z" }
+      {
+        "status": "purity",
+        "time": "2026-03-01T02:00:00.000Z"
+      }
     ],
     "now": "2026-03-01T08:00:00.000Z",
     "expected": {
-      "hanafi": { "ruleKey": "msg_purity_day0_morning", "isAlert": true, "isWarning": false },
-      "shafi": { "ruleKey": "msg_purity_day0_morning", "isAlert": true, "isWarning": false }
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 1
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 1
+      },
+      "maliki": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 1
+      },
+      "hanbali": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 1
+      }
     }
   },
   {
     "id": "vector_5",
     "description": "Average calculation with truncation (Hanafi 10d vs Shafi 15d)",
     "history": [
-      { "status": "purity", "time": "2026-03-20T10:00:00.000Z" },
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" },
-      { "status": "purity", "time": "2026-02-20T10:00:00.000Z" },
-      { "status": "hayd", "time": "2026-02-01T10:00:00.000Z" }
+      {
+        "status": "purity",
+        "time": "2026-03-20T10:00:00.000Z"
+      },
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      },
+      {
+        "status": "purity",
+        "time": "2026-02-20T10:00:00.000Z"
+      },
+      {
+        "status": "hayd",
+        "time": "2026-02-01T10:00:00.000Z"
+      }
     ],
     "expected_averages": {
-      "hanafi": { "avgHaydLengthMs": 864000000 },
-      "shafi": { "avgHaydLengthMs": 1296000000 }
+      "hanafi": {
+        "avgHaydLengthMs": 864000000
+      },
+      "shafi": {
+        "avgHaydLengthMs": 1296000000
+      }
     }
   },
   {
     "id": "vector_6",
-    "description": "Hayd duration 5 days (exact ms), not early, not warning",
+    "description": "Flow of 5 days and 1 hour: day 6, no limit reached",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-06T11:00:00.000Z",
     "expected": {
-      "hanafi": { "ruleKey": "msg_hayd_generic", "isWarning": false, "isAlert": false },
-      "shafi": { "ruleKey": "msg_hayd_generic", "isWarning": false, "isAlert": false }
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 6
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 6
+      }
     }
   },
   {
     "id": "vector_7",
-    "description": "Purity day 5 context",
+    "description": "Purity for 5 days: day 6 of purity",
     "history": [
-      { "status": "purity", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "purity",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-06T10:00:00.000Z",
     "expected": {
-      "hanafi": { "ruleKey": "msg_purity_general", "isAlert": false, "isWarning": false },
-      "shafi": { "ruleKey": "msg_purity_general", "isAlert": false, "isWarning": false }
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 6
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false,
+        "dayNumber": 6
+      }
     }
   },
   {
     "id": "vector_8",
-    "description": "Exactly 10 days Hayd (ms match)",
+    "description": "Flow of exactly 10 days (240 hours): the Hanafi limit is reached, not passed",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-11T10:00:00.000Z",
     "expected": {
-      "hanafi": { "ruleKey": "msg_hayd_warning_hanafi", "isWarning": true, "isAlert": false },
-      "shafi": { "ruleKey": "msg_hayd_generic", "isWarning": false, "isAlert": false }
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
+    }
+  },
+  {
+    "id": "vector_8b",
+    "description": "Flow of 10 days and 1 minute: past the Hanafi limit",
+    "history": [
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
+    ],
+    "now": "2026-03-11T10:01:00.000Z",
+    "expected": {
+      "hanafi": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
     }
   },
   {
     "id": "vector_9",
-    "description": "Exactly 15 days Hayd (ms match)",
+    "description": "Flow of exactly 15 days (360 hours): past the Hanafi limit, the 15-day limit is reached, not passed",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-16T10:00:00.000Z",
     "expected": {
-      "hanafi": { "ruleKey": "msg_hayd_warning_hanafi", "isWarning": true, "isAlert": false },
-      "shafi": { "ruleKey": "msg_hayd_warning_shafi", "isWarning": true, "isAlert": false }
-    }
-  },
-  {
-    "id": "vector_10",
-    "description": "Purity day 0 context (afternoon)",
-    "history": [
-      { "status": "purity", "time": "2026-03-01T02:00:00.000Z" }
-    ],
-    "now": "2026-03-01T14:00:00.000Z",
-    "expected": {
-      "hanafi": { "ruleKey": "msg_purity_day0_afternoon", "isAlert": true, "isWarning": false },
-      "shafi": { "ruleKey": "msg_purity_day0_afternoon", "isAlert": true, "isWarning": false },
-      "maliki": { "ruleKey": "msg_purity_day0_afternoon", "isAlert": true, "isWarning": false },
-      "hanbali": { "ruleKey": "msg_purity_day0_afternoon", "isAlert": true, "isWarning": false }
+      "hanafi": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "hanbali": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
     }
   },
   {
     "id": "vector_maliki_habit",
-    "description": "Maliki Habit + 3 logic (Habit 5, Day 9 should be Istihada)",
+    "description": "Maliki, habit 5 days: the longest hayd is habit + 3 = 8 days; day 9 is past it",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "habitDays": 5,
     "now": "2026-03-10T10:00:00.000Z",
     "expected": {
-      "maliki": { "ruleKey": "msg_hayd_warning_maliki", "isAlert": false, "isWarning": true }
+      "maliki": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
     }
   },
   {
     "id": "vector_hanbali_15days",
-    "description": "Hanbali 15-day limit check",
+    "description": "Hanbali: a flow of 16 days is past the 15-day limit",
     "history": [
-      { "status": "hayd", "time": "2026-03-01T10:00:00.000Z" }
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
     ],
     "now": "2026-03-17T10:00:00.000Z",
     "expected": {
-      "hanbali": { "ruleKey": "msg_hayd_warning_hanbali", "isAlert": false, "isWarning": true }
+      "hanbali": {
+        "pastMax": true,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
+    }
+  },
+  {
+    "id": "vector_short_hayd",
+    "description": "A flow of 2 days, then purity: shorter than the Hanafi shortest hayd (3 days), not than the 1-day minimum, and Maliki has no minimum",
+    "history": [
+      {
+        "status": "purity",
+        "time": "2026-03-03T10:00:00.000Z"
+      },
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
+    ],
+    "now": "2026-03-04T10:00:00.000Z",
+    "expected": {
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": true,
+        "longHayd": false
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "maliki": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "hanbali": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
+    }
+  },
+  {
+    "id": "vector_short_hayd_12h",
+    "description": "A flow of 12 hours, then purity: shorter than the shortest hayd of Hanafi, Shafi'i and Hanbali",
+    "history": [
+      {
+        "status": "purity",
+        "time": "2026-03-01T22:00:00.000Z"
+      },
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
+    ],
+    "now": "2026-03-02T10:00:00.000Z",
+    "expected": {
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": true,
+        "longHayd": false
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": true,
+        "longHayd": false
+      },
+      "maliki": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "hanbali": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": true,
+        "longHayd": false
+      }
+    }
+  },
+  {
+    "id": "vector_short_purity",
+    "description": "A new flow 14 days after purity: shorter than the 15-day shortest purity, not than the Hanbali 13 days",
+    "history": [
+      {
+        "status": "hayd",
+        "time": "2026-03-20T10:00:00.000Z"
+      },
+      {
+        "status": "purity",
+        "time": "2026-03-06T10:00:00.000Z"
+      },
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
+    ],
+    "now": "2026-03-21T10:00:00.000Z",
+    "expected": {
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": true,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": true,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "maliki": {
+        "pastMax": false,
+        "shortPurity": true,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "hanbali": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
+    }
+  },
+  {
+    "id": "vector_long_hayd",
+    "description": "A flow of 12 days, then purity: the last flow was longer than the Hanafi longest hayd",
+    "history": [
+      {
+        "status": "purity",
+        "time": "2026-03-13T10:00:00.000Z"
+      },
+      {
+        "status": "hayd",
+        "time": "2026-03-01T10:00:00.000Z"
+      }
+    ],
+    "now": "2026-03-14T10:00:00.000Z",
+    "expected": {
+      "hanafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": true
+      },
+      "shafi": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      },
+      "hanbali": {
+        "pastMax": false,
+        "shortPurity": false,
+        "shortHayd": false,
+        "longHayd": false
+      }
     }
   }
 ]

@@ -536,7 +536,7 @@ test.describe('Tahara E2E UX Paths', () => {
         await expect(nextPeriodText).toContainText(' – ');
         // We use innerText check as fallback if toBeVisible is flaky in headless
         const text = await disclaimer.innerText();
-        expect(text).toContain('Estimated based on your history');
+        expect(text).toContain('Estimated from your history. Not a fiqh ruling.');
     });
 
     test('18. Maliki Settings: Habit input visibility and persistence', async ({page}) => {
@@ -1318,14 +1318,17 @@ test.describe('Tahara E2E UX Paths', () => {
             window.App.lastChanged = new Date(Date.now() - 20 * 86400000).toISOString();
             window.App.history = [{status: 'hayd', time: window.App.lastChanged}];
         });
-        await page.waitForTimeout(1200);
-        await expect(page.locator('[data-i18n="status_desc"]')).not.toHaveClass(/text-rose-600/);
+        await expect(page.locator('#factMain')).toHaveText('Day 21 of this flow.');
+        await expect(page.locator('#factLimit')).toBeHidden();
+        await expect(page.locator('#factNote')).toBeHidden();
 
         await page.locator('button[data-tab="settings"]').click();
         await expect(page.locator('#madhhabSelect')).toHaveValue('none');
-        await expect(page.locator('#madhhabSource')).toHaveText('');
+        await expect(page.locator('#madhhabLimits')).toHaveText('No school chosen. The app only counts your days.');
         await page.locator('#madhhabSelect').selectOption('hanbali');
-        await expect(page.locator('#madhhabSource')).toContainText('Zad al-Mustaqni');
+        await expect(page.locator('#madhhabLimits')).toContainText('Longest hayd: 15 days.');
+        await expect(page.locator('#madhhabLimits')).toContainText('Shortest purity between two hayd: 13 days.');
+        await expect(page.locator('#madhhabLimits')).toContainText('Source: Zad al-Mustaqni.');
     });
 
     test('45. Users from before 3.0 who never chose a school keep Hanafi', async ({page}) => {
@@ -1505,5 +1508,96 @@ test.describe('Tahara E2E UX Paths', () => {
         const calls = await page.evaluate(() => window.__notifs);
         expect(calls.requested).toBe(0);
         expect(calls.scheduled).toEqual([]);
+    });
+
+    // ------------------------------------------------------------------
+    // 3.0: the home screen shows facts with their source, never an instruction.
+    // ------------------------------------------------------------------
+
+    const DAY = 86400000;
+    const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
+
+    test('52. Past the limit of the school: the fact, its source and "ask a scholar"', async ({page}) => {
+        await page.addInitScript(() => localStorage.setItem('tahara_madhhab', 'hanafi'));
+        await appWithHistory(page, [{status: 'hayd', time: ago(11.1)}]);
+
+        await expect(page.locator('#factMain')).toHaveText('Day 12 of this flow.');
+        await expect(page.locator('#factLimit')).toHaveText('Hanafi: the longest hayd is 10 days. Source: Mukhtasar al-Quduri.');
+        await expect(page.locator('#factNote')).toHaveText('You are past that limit. Ask a scholar about your prayers.');
+    });
+
+    test('53. Inside the limit there is no note, and Maliki uses the habit', async ({page}) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_madhhab', 'maliki');
+            localStorage.setItem('tahara_habitDays', '5');
+        });
+        await appWithHistory(page, [{status: 'hayd', time: ago(4.5)}]);
+
+        await expect(page.locator('#factMain')).toHaveText('Day 5 of this flow.');
+        await expect(page.locator('#factLimit')).toHaveText('Maliki: the longest hayd is your habit plus 3 days, at most 15 days. For you: 8 days. Source: Mukhtasar Khalil.');
+        await expect(page.locator('#factNote')).toBeHidden();
+    });
+
+    test('54. Unusual cases are named and sent to a scholar, not ruled on', async ({page}) => {
+        await page.addInitScript(() => localStorage.setItem('tahara_madhhab', 'hanafi'));
+        // A flow of 2 days, then purity: shorter than the Hanafi shortest hayd.
+        await appWithHistory(page, [{status: 'purity', time: ago(1)}, {status: 'hayd', time: ago(3)}]);
+        await expect(page.locator('#factMain')).toHaveText('Day 2 of purity.');
+        await expect(page.locator('#factLimit')).toHaveText('Hanafi: the shortest purity between two hayd is 15 days. Source: Mukhtasar al-Quduri.');
+        await expect(page.locator('#factNote')).toHaveText('Your last flow lasted 2 days. That is less than the shortest hayd in this school (3 days). Ask a scholar about its status.');
+
+        // A new flow 10 days after the last one ended.
+        await appWithHistory(page, [{status: 'hayd', time: ago(1)}, {status: 'purity', time: ago(11)}, {status: 'hayd', time: ago(16)}]);
+        await expect(page.locator('#factNote')).toHaveText('This flow started 10 days after the last one ended. That is less than the shortest purity in this school. Ask a scholar about its status.');
+
+        // A flow of 12 days, then purity.
+        await appWithHistory(page, [{status: 'purity', time: ago(1)}, {status: 'hayd', time: ago(13)}]);
+        await expect(page.locator('#factNote')).toHaveText('Your last flow lasted 12 days. That is more than the longest hayd in this school (10 days). Ask a scholar about the prayers of those days.');
+    });
+
+    test('55. The home screen never tells her what to pray, at any hour, in any language', async ({page}) => {
+        const strings = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '../www/strings.json'), 'utf8'));
+        const directive = /\b(fajr|zuhr|dhuhr|asr|maghrib|isha|ghusl)\b|الفجر|الظهر|العصر|المغرب|العشاء|اغتسلي|worship|عبادة|adoration|adoración|adorazione/i;
+        for (const lang of ['en', 'ar', 'fr', 'es', 'it']) {
+            for (const [key, value] of Object.entries(strings[lang])) {
+                if (key === 'app_keywords') continue; // search words for the website, not a message
+                expect(value, `${lang}.${key}`).not.toMatch(directive);
+            }
+        }
+        // Every language has every fact and note: no language says more or less than another.
+        const factKeys = Object.keys(strings.en).filter((k) => /^(fact_|note_|limit_)/.test(k));
+        expect(factKeys.length).toBeGreaterThanOrEqual(15);
+        for (const lang of ['ar', 'fr', 'es', 'it']) {
+            for (const key of factKeys) {
+                expect(strings[lang][key], `${lang}.${key}`).toBeTruthy();
+                const marks = (text) => (text.match(/%\w+%/g) || []).sort();
+                expect(marks(strings[lang][key]), `${lang}.${key}`).toEqual(marks(strings.en[key]));
+            }
+        }
+
+        // Just became pure: the same card in the morning, afternoon and evening.
+        await page.addInitScript(() => localStorage.setItem('tahara_madhhab', 'shafi'));
+        await appWithHistory(page, [{status: 'purity', time: ago(0.01)}, {status: 'hayd', time: ago(6)}]);
+        await expect(page.locator('#factMain')).toHaveText('Day 1 of purity.');
+        await expect(page.locator('#factNote')).toBeHidden();
+        await expect(page.locator('#view-home')).not.toContainText(/pray|ghusl/i);
+    });
+
+    test('56. Settings show the limits the app uses for the chosen school', async ({page}) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            localStorage.setItem('tahara_madhhab', 'maliki');
+        });
+        await page.goto('/');
+        await page.locator('button[data-tab="settings"]').click();
+        const limits = page.locator('#madhhabLimits');
+        await expect(limits).toContainText('Shortest hayd: no minimum.');
+        await expect(limits).toContainText('Longest hayd: your habit plus 3 days, at most 15 days.');
+        await expect(limits).toContainText('Shortest purity between two hayd: 15 days.');
+        await expect(limits).toContainText('Source: Mukhtasar Khalil.');
+
+        await page.locator('#madhhabSelect').selectOption('hanafi');
+        await expect(limits).toContainText('Shortest hayd: 3 days.');
+        await expect(limits).toContainText('Longest hayd: 10 days.');
     });
 });

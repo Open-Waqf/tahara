@@ -11,8 +11,7 @@ export const FiqhRules = {
         rules: {
             minHaydMs: 3 * 24 * 60 * 60 * 1000,      // 3 days
             maxHaydMs: 10 * 24 * 60 * 60 * 1000,     // 10 days
-            minTuhrMs: 15 * 24 * 60 * 60 * 1000,     // 15 days
-            warningKey: "msg_hayd_warning_hanafi"
+            minTuhrMs: 15 * 24 * 60 * 60 * 1000     // 15 days
         }
     },
     'shafi': {
@@ -22,8 +21,7 @@ export const FiqhRules = {
         rules: {
             minHaydMs: 24 * 60 * 60 * 1000,          // 24 hours (1 day)
             maxHaydMs: 15 * 24 * 60 * 60 * 1000,     // 15 days
-            minTuhrMs: 15 * 24 * 60 * 60 * 1000,     // 15 days
-            warningKey: "msg_hayd_warning_shafi"
+            minTuhrMs: 15 * 24 * 60 * 60 * 1000     // 15 days
         }
     },
     'maliki': {
@@ -34,8 +32,7 @@ export const FiqhRules = {
             dynamicMaxHayd: true, // Requires user habit input
             minHaydMs: 0,                            // Even a drop is hayd
             maxHaydMs: 15 * 24 * 60 * 60 * 1000,     // Absolute max
-            minTuhrMs: 15 * 24 * 60 * 60 * 1000,     // 15 days
-            warningKey: "msg_hayd_warning_maliki"
+            minTuhrMs: 15 * 24 * 60 * 60 * 1000     // 15 days
         }
     },
     'hanbali': {
@@ -45,8 +42,7 @@ export const FiqhRules = {
         rules: {
             minHaydMs: 24 * 60 * 60 * 1000,          // 24 hours (1 day)
             maxHaydMs: 15 * 24 * 60 * 60 * 1000,     // 15 days
-            minTuhrMs: 13 * 24 * 60 * 60 * 1000,     // 13 days
-            warningKey: "msg_hayd_warning_hanbali"
+            minTuhrMs: 13 * 24 * 60 * 60 * 1000     // 13 days
         }
     }
 };

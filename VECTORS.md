@@ -1,23 +1,52 @@
 # Test-Vector Corpus: Public Audit Guide
 
-Tahara uses a synthetic Test-Vector Corpus to ensure that its mathematical engine accurately reflects the rules of each Madhhab. This document explains how we verify our logic.
+Tahara keeps a set of test vectors, so that anyone (a scholar or a developer) can check what
+the engine does with the limits of each school.
 
-## 1. What is a "Vector"?
-A vector is a specific "user scenario" consisting of:
-1. **Input:** A history of timestamps and states (Hayd/Purity).
-2. **Context:** A "Current Time" (the moment the user opens the app).
-3. **Expected Output:** The specific Fiqh state (e.g., "Warning: Limit Reached") that the engine must return according to the source text.
+The engine states facts only. It counts days and compares them with three numbers per school
+(shortest hayd, longest hayd, shortest purity between two hayd). It never gives a ruling and
+never says what to pray. When a limit is crossed, the app shows the fact, its source, and
+"ask a scholar".
 
-## 2. Accessing the Corpus
-The raw data used for automated testing is located at:
-`tests/fiqh-vectors.json`
+## 1. What is a vector?
 
-## 3. Key Scenarios Covered
-We maintain vectors for critical edge cases, including:
-* **The 10-Day Threshold (Hanafi):** Ensuring a warning triggers exactly at 240 hours.
-* **The 15-Day Threshold (Shafi'i):** Ensuring a warning triggers exactly at 360 hours.
-* **The 1-Day Minimum (Hanbali/Shafi'i):** Ensuring bleeding shorter than 24 hours is not counted as Hayd in those schools.
-* **Prediction Truncation:** Verifying that the engine ignores days exceeding the maximum limit when calculating a user's statistical average.
+A vector is one user scenario:
 
-## 4. Auditing the Engine
-To audit the engine, scholars can compare the `Expected` results in the JSON file against the cited classical sources in `GOVERNANCE.md`. If a discrepancy is found, an issue should be opened for immediate review by the maintainers.
+1. **Input:** a history of entries (`hayd` or `purity`, each with a time).
+2. **Now:** the moment the app is opened.
+3. **Expected facts**, per school:
+   - `pastMax`: the current flow is longer than the school's longest hayd.
+   - `shortPurity`: the current flow began sooner after the last one than the school's shortest purity.
+   - `shortHayd`: the last flow, now ended, was shorter than the school's shortest hayd.
+   - `longHayd`: the last flow, now ended, was longer than the school's longest hayd.
+   - `dayNumber` (in some vectors): 1 during the first 24 hours of the state, 2 during the next, and so on.
+
+## 2. Where the corpus is
+
+`tests/fiqh-vectors.json`, run by `engine.test.js` (`npm run test:unit`).
+
+## 3. Scenarios covered
+
+* **10-day limit (Hanafi):** not passed at exactly 240 hours, passed one minute later.
+* **15-day limit (Shafi'i, Hanbali):** not passed at exactly 360 hours, passed at 16 days.
+* **Maliki habit:** the longest hayd is the habit plus 3 days, at most 15 days.
+* **Short flow:** 2 days is under the Hanafi minimum (3 days); 12 hours is under the 1-day
+  minimum of Shafi'i and Hanbali; Maliki has no minimum.
+* **Short purity:** a flow 14 days after the last one is under 15 days, but not under the
+  Hanbali 13 days.
+* **Averages:** a flow longer than the school's longest hayd counts only up to that limit in
+  the average length.
+
+## 4. What is not decided here
+
+The limits themselves are in `www/rules.js`, one cited book per school. No scholar has reviewed
+them yet. Open points, written down so they are not forgotten:
+
+* whether "10 days" means exactly 240 hours or 10 calendar days;
+* what the status of a too-short flow or a too-early flow is (the app only names the case);
+* nifas, and bleeding that stops and starts again inside one period, are not modelled.
+
+## 5. Auditing the engine
+
+Compare the limits in `www/rules.js` and the expected facts in the JSON file with the cited
+books. If something is wrong, please open an issue.

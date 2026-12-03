@@ -8,10 +8,10 @@ Tahara is a professional-grade, privacy-focused, offline-first Progressive Web A
 ## 🌟 Key Features
 
 * **🔒 100% Private:** No cloud, no analytics, no servers. Your health data stays in **IndexedDB** on your device.
-* **⚖️ Multi-Madhhab Fiqh Engine:**
-    * **Logic-Based Detection:** Supports **Hanafi, Shafi'i, Maliki, and Hanbali** rules.
-    * **Advanced Maliki Logic:** Implements *Istizhar* (Habit + 3 days) calculations based on user habit input.
-    * **Classical Sources:** Built upon authoritative texts including *Mukhtasar al-Quduri*, *Minhaj al-Talibin*, *Mukhtasar Khalil*, and *Zad al-Mustaqni*.
+* **⚖️ Four schools, shown honestly:**
+    * **Facts, not rulings:** the app counts the days and shows the limits of the chosen school (**Hanafi, Shafi'i, Maliki or Hanbali**) with the book they come from. It never says what to pray. When a limit is crossed, it says so and adds "ask a scholar".
+    * **Three limits per school:** shortest hayd, longest hayd, shortest purity between two hayd. For Maliki the longest hayd is the user's habit plus 3 days, at most 15.
+    * **Sources:** one book per school: *Mukhtasar al-Quduri*, *Minhaj al-Talibin*, *Mukhtasar Khalil*, *Zad al-Mustaqni*. No scholar has reviewed the limits yet.
 * **⚖️ Your choice of school:** chosen on first start, with the book behind each school named. "I am not sure" tracks the days with no school limit. It can be changed in Settings.
 * **🕰️ Log what already happened:** a start or an end can be logged at an earlier time, and the time of any entry can be changed (always between its neighbours, never in the future).
 * **🛡️ Privacy Vault (Android app only):** encrypts the data (AES-256-GCM); the app asks for the fingerprint or face each time it opens. Export a backup first: if the sensor stops working, encrypted data cannot be opened. The website offers no new vault (a browser keeps the key next to the data); a website vault from before 3.0 can still be unlocked and turned off.

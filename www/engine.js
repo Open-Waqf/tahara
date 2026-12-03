@@ -82,62 +82,77 @@ export const TaharaEngine = {
     },
 
     /**
-     * Determines Fiqh context based on current state and duration. Pure function.
-     * @param {string} status - 'purity' or 'hayd'
-     * @param {Date|string} lastChanged - Time of last state change
-     * @param {Date} now - Current time
-     * @param {Object} rules - Rule schema object
-     * @param {number} habitDays - User's menstrual habit in days (for Maliki logic)
-     * @returns {Object} { ruleKey, isWarning, isAlert, days }
+     * The facts the app shows about the current state. Pure function.
+     *
+     * It counts days and compares them with the limits of the chosen school. It never says
+     * what to do: when a limit is crossed, the app shows the fact and "ask a scholar".
+     *
+     * @param {Array} history - {status, time} entries, any order
+     * @param {Date} now
+     * @param {Object|null} rules - the chosen school's limits, or null when none is chosen
+     * @param {number} habitDays - usual length of the period in days (schools with dynamicMaxHayd)
+     * @returns {Object}
+     *   status       'hayd' | 'purity' | null (no entry yet)
+     *   elapsedMs    time since the current state began
+     *   dayNumber    1 during the first 24 hours, 2 during the next, and so on
+     *   maxHaydMs, minHaydMs, minTuhrMs   the school's limits, or null with no school
+     *   pastMax      hayd only: the flow is longer than the school's longest hayd
+     *   shortPurityMs  hayd only: length of the purity before this flow, when it is shorter
+     *                  than the school's shortest purity (else null)
+     *   shortHaydMs  purity only: length of the last flow, when shorter than the school's
+     *                shortest hayd (else null)
+     *   longHaydMs   purity only: length of the last flow, when longer than the school's
+     *                longest hayd (else null)
      */
-    getFiqhContext: (status, lastChanged, now, rules = null, habitDays = 0) => {
-        const lastDate = new Date(lastChanged);
-        const hasValidLastDate = Number.isFinite(lastDate.getTime());
-        const safeLastDate = hasValidLastDate ? lastDate : now;
-        
-        // Exact millisecond difference for rule durations
-        const msDiff = Math.max(0, now.getTime() - safeLastDate.getTime());
-        
-        // Calendar day difference for Day 0 logic
-        const utc1 = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-        const utc2 = Date.UTC(safeLastDate.getFullYear(), safeLastDate.getMonth(), safeLastDate.getDate());
-        const days = Math.max(0, Math.floor((utc1 - utc2) / (1000 * 60 * 60 * 24)));
-        
-        const hour = now.getHours();
+    getFacts: (history, now, rules = null, habitDays = 0) => {
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const list = (Array.isArray(history) ? history : [])
+            .map(entry => ({status: entry.status, timeMs: new Date(entry.time).getTime()}))
+            .filter(entry => entry.status === 'hayd' || entry.status === 'purity');
+        // Entries with an unreadable time count as "now", so nothing is ever negative.
+        for (const entry of list) if (!Number.isFinite(entry.timeMs)) entry.timeMs = now.getTime();
+        list.sort((a, b) => b.timeMs - a.timeMs);
 
-        let ruleKey;
-        let isWarning = false;
-        let isAlert = false;
-
-        if (status === "purity") {
-            if (days === 0) {
-                isAlert = true;
-                if (hour >= 4 && hour < 12) ruleKey = "msg_purity_day0_morning";
-                else if (hour >= 12 && hour < 17) ruleKey = "msg_purity_day0_afternoon";
-                else ruleKey = "msg_purity_day0_evening";
-            } else {
-                ruleKey = "msg_purity_general";
-            }
-        } else {
-            // Determine effective max hayd
-            let effectiveMaxMs = rules?.maxHaydMs || (15 * 24 * 60 * 60 * 1000);
-            if (habitDays > 0 && rules?.dynamicMaxHayd) {
-                // Maliki: Habit + 3 days (Istizhar), absolute max 15
-                effectiveMaxMs = Math.min(15 * 24 * 60 * 60 * 1000, (habitDays + 3) * 24 * 60 * 60 * 1000);
-            }
-
-            // No rules = no school chosen: never warn about a school's limit.
-            if (rules && msDiff >= effectiveMaxMs) {
-                ruleKey = rules?.warningKey || "msg_hayd_generic";
-                isWarning = true;
-            } else if (rules && rules.minHaydMs > 0 && msDiff <= rules.minHaydMs) {
-                ruleKey = "msg_hayd_early";
-            } else {
-                ruleKey = "msg_hayd_generic";
+        let maxHaydMs = null;
+        if (rules) {
+            maxHaydMs = rules.maxHaydMs;
+            if (habitDays > 0 && rules.dynamicMaxHayd) {
+                maxHaydMs = Math.min(rules.maxHaydMs, (habitDays + 3) * DAY_MS);
             }
         }
+        const facts = {
+            status: null,
+            elapsedMs: 0,
+            dayNumber: 1,
+            maxHaydMs,
+            minHaydMs: rules ? rules.minHaydMs : null,
+            minTuhrMs: rules ? rules.minTuhrMs : null,
+            pastMax: false,
+            shortPurityMs: null,
+            shortHaydMs: null,
+            longHaydMs: null
+        };
 
-        return {ruleKey, isWarning, isAlert, days};
+        const current = list[0];
+        if (!current) return facts;
+        const previous = list[1];
+        facts.status = current.status;
+        facts.elapsedMs = Math.max(0, now.getTime() - current.timeMs);
+        facts.dayNumber = Math.floor(facts.elapsedMs / DAY_MS) + 1;
+        if (!rules) return facts;
+
+        if (current.status === 'hayd') {
+            facts.pastMax = facts.elapsedMs > maxHaydMs;
+            if (previous && previous.status === 'purity') {
+                const purityMs = current.timeMs - previous.timeMs;
+                if (purityMs < rules.minTuhrMs) facts.shortPurityMs = purityMs;
+            }
+        } else if (previous && previous.status === 'hayd') {
+            const haydMs = current.timeMs - previous.timeMs;
+            if (haydMs < rules.minHaydMs) facts.shortHaydMs = haydMs;
+            else if (haydMs > maxHaydMs) facts.longHaydMs = haydMs;
+        }
+        return facts;
     },
 
     /**
