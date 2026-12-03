@@ -121,18 +121,26 @@ export function updateSettingsUI() {
 // ==========================================
 export async function initNativeFeatures() {
     if (typeof Capacitor === 'undefined') return;
-    const {App: CapApp} = Capacitor.Plugins;
-    const {StatusBar, Style} = Capacitor.Plugins;
+    const {StatusBar, SystemBars} = Capacitor.Plugins;
+    // The icons of the status bar (top) and of the navigation bar (bottom): dark on the
+    // light theme, light on the dark one, whatever the phone's own theme is.
+    // ("DARK" and "LIGHT" are the plugins' names for the theme behind the icons.)
+    const style = App.isDark ? 'DARK' : 'LIGHT';
+    try {
+        await StatusBar.setStyle({style});
+    } catch (e) {
+        console.log("Status bar style failed", e);
+    }
+    try {
+        await SystemBars.setStyle({style});
+    } catch (e) {
+        console.log("System bars style failed", e);
+    }
+    // Draw under the status bar. Android 15 and later always do; older ones need to be told.
     try {
         await StatusBar.setOverlaysWebView({overlay: true});
-
-        if (App.isDark) {
-            await StatusBar.setStyle({style: Style.Dark});
-        } else {
-            await StatusBar.setStyle({style: Style.Light});
-        }
     } catch (e) {
-        console.log("Status bar config failed", e);
+        console.log("Status bar overlay failed", e);
     }
 }
 

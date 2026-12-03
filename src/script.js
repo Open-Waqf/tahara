@@ -148,6 +148,8 @@ async function init() {
     bindClick("themeToggle", () => {
         App.isDark = !App.isDark;
         localStorage.setItem("tahara_darkMode", App.isDark);
+        // Both: theme-init.js puts the class on <html> at start, the styles read either.
+        document.documentElement.classList.toggle("dark", App.isDark);
         document.body.classList.toggle("dark", App.isDark);
         document.querySelector('meta[name="theme-color"]').setAttribute('content', App.isDark ? '#1a1617' : '#fff1f2');
         initNativeFeatures();

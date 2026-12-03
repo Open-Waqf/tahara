@@ -45,7 +45,7 @@ test.describe('Tahara E2E UX Paths', () => {
      */
     async function fakeAndroid(page) {
         await page.addInitScript(() => {
-            const calls = {requested: 0, scheduled: [], cancelled: []};
+            const calls = {requested: 0, scheduled: [], cancelled: [], statusBarStyles: [], systemBarStyles: []};
             window.__notifs = calls;
             const permission = () => localStorage.getItem('__notif_permission') || 'granted';
             window.Capacitor = {
@@ -68,7 +68,11 @@ test.describe('Tahara E2E UX Paths', () => {
                         schedule: async ({notifications}) => calls.scheduled.push(...notifications),
                         cancel: async ({notifications}) => calls.cancelled.push(...notifications.map((n) => n.id)),
                     },
-                    StatusBar: {setOverlaysWebView: async () => {}, setStyle: async () => {}},
+                    StatusBar: {
+                        setOverlaysWebView: async () => {},
+                        setStyle: async ({style}) => calls.statusBarStyles.push(style),
+                    },
+                    SystemBars: {setStyle: async ({style}) => calls.systemBarStyles.push(style)},
                     App: {addListener: () => {}},
                 },
             };
@@ -1627,5 +1631,38 @@ test.describe('Tahara E2E UX Paths', () => {
         await page.locator('#madhhabSelect').selectOption('hanafi');
         await expect(limits).toContainText('Shortest hayd: 3 days.');
         await expect(limits).toContainText('Longest hayd: 10 days.');
+    });
+
+    test('57. Android: the status bar and navigation bar icons follow the theme', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
+        await page.goto('/');
+        // Light theme: dark icons ("LIGHT" names the theme behind them).
+        await page.waitForFunction(() => window.__notifs.statusBarStyles.length > 0);
+        expect(await page.evaluate(() => window.__notifs.statusBarStyles.at(-1))).toBe('LIGHT');
+        await page.locator('#themeToggle').click();
+        await page.waitForFunction(() => window.__notifs.statusBarStyles.at(-1) === 'DARK');
+        expect(await page.evaluate(() => window.__notifs.systemBarStyles)).toEqual(['LIGHT', 'DARK']);
+    });
+
+    test('58. Started in dark mode, the switch to light changes the whole screen', async ({page}) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            if (!sessionStorage.getItem('seeded')) {
+                sessionStorage.setItem('seeded', '1');
+                localStorage.setItem('tahara_darkMode', 'true');
+            }
+        });
+        await page.goto('/');
+        await page.waitForFunction(() => window.App && window.calculateStats);
+        const darkOn = () => page.evaluate(() => [
+            document.documentElement.classList.contains('dark'),
+            document.body.classList.contains('dark'),
+        ]);
+        expect(await darkOn()).toEqual([true, true]);
+        await page.locator('#themeToggle').click();
+        expect(await darkOn()).toEqual([false, false]);
+        await page.locator('#themeToggle').click();
+        expect(await darkOn()).toEqual([true, true]);
     });
 });
