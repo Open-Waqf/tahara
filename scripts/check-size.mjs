@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+/**
+ * check-size.mjs: the app must stay small, so it opens at once on any phone.
+ *
+ *   npm run check-size      (after `npm run build`)
+ *
+ * Each file on the startup path has a budget, measured compressed (Brotli), the way a web
+ * server sends it. The real sizes are printed on every run, so growth is seen long before
+ * a budget is reached. Raise a budget only on purpose, with the reason in the commit.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {brotliCompressSync} from 'node:zlib';
+
+// Compressed kB (1 kB = 1000 bytes), the same limits the project always had.
+const BUDGETS = {
+    'www/script.js': 35,
+    'www/compiled.css': 20,
+    'www/index.html': 25,
+};
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const lines = [];
+let tooBig = false;
+for (const [file, budget] of Object.entries(BUDGETS)) {
+    const abs = path.join(ROOT, file);
+    if (!fs.existsSync(abs)) {
+        console.error(`✖ ${file} is missing. Run \`npm run build\` first.`);
+        process.exit(1);
+    }
+    const raw = fs.readFileSync(abs);
+    const kb = brotliCompressSync(raw).length / 1000;
+    const over = kb > budget;
+    tooBig ||= over;
+    lines.push(
+        `${over ? '✖' : ' '} ${file}: ${kb.toFixed(1)} kB compressed (${(raw.length / 1000).toFixed(1)} kB raw), budget ${budget} kB`,
+    );
+}
+if (tooBig) {
+    console.error(`✖ Too big:\n${lines.join('\n')}`);
+    process.exit(1);
+}
+console.log(`✓ Size OK:\n${lines.join('\n')}`);

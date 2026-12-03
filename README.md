@@ -30,7 +30,7 @@ Tahara is engineered for high performance in resource-constrained environments:
 * **DIST-01:** Fully functional on **Android Go** devices (512MB RAM).
 * **DIST-02:** Total install size (PWA cache) is under **500 KB**. 
 * **DIST-03:** Support for **Direct APK Distribution** for markets without Google Play access.
-* **Performance Budget:** Strict **35kB JS** and **20kB CSS** limits per build.
+* **Performance Budget:** Strict **35kB JS** and **20kB CSS** limits per build (compressed).
 
 ## 🏗️ Architectural Pillars
 
@@ -48,35 +48,64 @@ For legal, religious, and technical governance, please refer to:
 
 ## 🚀 Development
 
-### Prerequisites
-* Node.js & npm (for build tools and native sync).
-* Android Studio (for APK generation).
-### Installation (Web)
+You need Node.js 24 or newer (see `.nvmrc`). For the Android app you also need a JDK
+(17 or 21) and the Android SDK; the scripts find them in `JAVA_HOME`, `~/.jdks`,
+`ANDROID_HOME` or `~/Android/Sdk`.
 
-1. Clone the repository.
-2. Open `index.html` in your browser.
-3. That's it! No build process required for the web version.
-
-### Building for Android (APK)
-
-1. Install dependencies: `npm install`
-2. Sync the web assets: `npx cap sync`
-3. Open Android Studio: `npx cap open android`
-4. Build -> Build Bundle(s) / APK(s) -> Build APK.
-### Commands
 ```bash
-npm install        # Install dependencies
-npm run dev        # Tailwind watch & Dev server
-npm run build      # Production build (Minify CSS)
-npm run test:unit  # Run Vitest (Fiqh Engine tests)
-npm run test:e2e   # Run Playwright (UI workflows)
-npm run size       # Verify bundle size limits
+npm install          # once
+npm run dev          # build, then serve the app at http://localhost:3000
+npm run check        # everything before a commit: build, unit tests, size, browser tests
 ```
 
-### Building for Android
-1. `npm run build`
-2. `npx cap sync`
-3. `npx cap open android`
+`npm run check` runs, in order:
+
+1. `npm run build`: the CSS (Tailwind, only `www/` is scanned) and the offline file list
+   (`www/sw-assets.js`).
+2. Unit tests (Vitest, the `*.test.js` files): the fiqh engine, storage, backup and restore.
+3. The size budget (`scripts/check-size.mjs`).
+4. Browser tests (Playwright, `tests/`), on a phone screen. The first time, install the
+   browser with `npx playwright install chromium`.
+
+GitHub runs the same check on every push to `develop` (`.github/workflows/ci.yml`).
+
+### Run on an Android phone
+
+```bash
+npm run android:run   # build, install and open "Tahara Dev" on the phone
+npm run android:live  # the phone loads the app from this computer and reloads on every change
+```
+
+Phone setup, once: Settings → About phone → tap "Build number" 7 times, then Developer
+options → turn on "USB debugging", plug in the cable and tap "Allow".
+
+The test app is called **Tahara Dev** (`org.openwaqf.tahara.dev`). It has its own data and
+installs next to the Play Store app without touching it.
+
+`npm run android:build` builds the debug and release apps without a phone, and
+`npm run check:android` then checks the release app: only the permissions on the list in
+`scripts/check-android.mjs`, and no tracking library inside.
+
+### Release
+
+```bash
+npm run release -- --dry-run   # show what would happen, change nothing
+npm run release                # 2.3 -> 2.4
+npm run release -- 3.0         # an exact version
+```
+
+One command (`scripts/release.mjs`): it checks the repo is clean and up to date, sets the
+version everywhere (`package.json`, `package-lock.json`, `android/app/build.gradle`,
+`www/sw.js`), runs `npm run check` and the Android build with its check, commits
+"Release X", tags `vX` and pushes both. If a check fails, every file is put back.
+The tag makes GitHub run the check again and deploy the website. Then the script builds
+the signed Android bundle (`npm run android:release`) to upload in Play Console.
+
+Signing reads `android/keystore.properties` (never committed): `storeFile`,
+`storePassword`, `keyAlias`, `keyPassword`. Without that file, release builds stay
+unsigned, so a fresh clone and GitHub still build.
+
+App icons: `npx @capacitor/assets generate --android` (from `assets/`).
 
 ## 🔒 Privacy Policy
 

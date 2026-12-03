@@ -2,57 +2,46 @@
   "name": "tahara",
   "version": "2.3",
   "description": "Private Islamic Purity Tracker",
-  "main": "index.js",
   "scripts": {
     "generate:sw-manifest": "node scripts/generate-sw-manifest.cjs",
-    "dev": "npm run generate:sw-manifest && npm run build:css && npx serve www",
     "build:css": "tailwindcss -i ./www/input.css -o ./www/compiled.css --minify",
     "watch:css": "tailwindcss -i ./www/input.css -o ./www/compiled.css --watch",
-    "build": "npm run generate:sw-manifest && npm run build:css",
-    "size": "size-limit",
-    "test:unit": "npm run generate:sw-manifest && vitest run engine.test.js backup.test.js db.test.js sw-manifest.test.js",
+    "build": "npm run build:css && npm run generate:sw-manifest",
+    "dev": "npm run build && node scripts/serve.mjs www",
+    "check": "node scripts/check.mjs",
+    "check-size": "node scripts/check-size.mjs",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "npm run generate:sw-manifest && vitest run",
     "test:e2e": "playwright test",
     "test:security": "vitest run backup.test.js db.test.js && playwright test -g \"Backup Restore Security|Backup Restore UX|Vault Lock State\"",
-    "test": "npm run test:unit && npm run test:e2e",
-    "android:sync:win": "npm run build && npx cap sync android && node scripts/sync-android-win.mjs",
-    "android:open:win": "npm run build && npx cap sync android && node scripts/sync-android-win.mjs --open"
+    "android:run": "node scripts/run-android.mjs",
+    "android:live": "node scripts/run-android.mjs --live",
+    "android:build": "npm run build && npx cap sync android && cd android && ./gradlew --no-daemon -q assembleDebug assembleRelease",
+    "check:android": "node scripts/check-android.mjs",
+    "android:release": "node scripts/release-android.mjs",
+    "release": "node scripts/release.mjs"
   },
-  "size-limit": [
-    {
-      "path": "www/script.js",
-      "limit": "35 kB"
-    },
-    {
-      "path": "www/compiled.css",
-      "limit": "20 kB"
-    },
-    {
-      "path": "www/index.html",
-      "limit": "25 kB"
-    }
-  ],
   "author": "Open Waqf Org",
   "license": "Polyform-Noncommercial-1.0.0",
   "type": "commonjs",
   "dependencies": {
-    "@aparajita/capacitor-secure-storage": "^8.0.0",
-    "@capacitor/android": "^8.1.0",
-    "@capacitor/app": "^8.0.1",
-    "@capacitor/core": "^8.1.0",
-    "@capacitor/filesystem": "8.1.2",
-    "@capacitor/local-notifications": "8.0.1",
-    "@capacitor/share": "8.0.1",
-    "@capacitor/status-bar": "^8.0.1",
-    "@capgo/capacitor-native-biometric": "^8.4.2",
-    "@tailwindcss/cli": "^4.2.1"
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/status-bar": "^8.0.4",
+    "@capgo/capacitor-native-biometric": "^8.9.3"
   },
   "devDependencies": {
-    "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^8.1.0",
-    "@playwright/test": "1.58.2",
-    "@size-limit/file": "^12.0.0",
-    "serve": "14.2.6",
-    "size-limit": "^12.0.0",
-    "vitest": "4.0.18"
+    "@capacitor/cli": "^8.6.3",
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/cli": "4.2.1",
+    "fflate": "^0.8.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

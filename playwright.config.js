@@ -4,18 +4,22 @@ import {defineConfig, devices} from '@playwright/test';
 export default defineConfig({
     testDir: './tests',
     fullyParallel: true,
-    retries: 1,
-    workers: process.env.CI ? 1 : undefined,
-    reporter: 'html',
+    // Fail on GitHub if a test.only was left in.
+    forbidOnly: !!process.env.CI,
+    // No retries on this computer: a test that passes only on the second try is a broken test.
+    retries: process.env.CI ? 2 : 0,
+    // GitHub: one at a time. Here: at most 4 browsers at once (more can run out of memory).
+    workers: process.env.CI ? 1 : 4,
+    reporter: [['list'], ['html', {open: 'never'}]],
     use: {
         baseURL: 'http://localhost:3000',
-        trace: 'on-first-retry',
+        trace: 'retain-on-failure',
         // Disable Service Workers to prevent random reloads during E2E testing
         serviceWorkers: 'block',
         ...devices['Pixel 5'],
     },
     webServer: {
-        command: 'python3 -m http.server 3000 --directory www --bind 127.0.0.1',
+        command: 'node scripts/serve.mjs www 3000',
         url: 'http://localhost:3000',
         reuseExistingServer: !process.env.CI,
     },

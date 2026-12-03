@@ -19,6 +19,7 @@ android/local.properties
 # Security (CRITICAL)
 *.jks
 *.keystore
+android/keystore.properties
 .env
 
 # OS files
@@ -28,3 +29,6 @@ Thumbs.db
 /playwright-report/
 GEMINI.md
 AGENTS.md
+
+# Release build output
+android/app/release/
