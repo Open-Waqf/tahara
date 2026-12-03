@@ -286,6 +286,8 @@ export const LifecycleManager = {
 
     async handleForeground() {
         await TaharaDB.init(); // Re-establish DB connection
+        // The user may have allowed or blocked notifications in Android's settings meanwhile.
+        NotificationManager.onResume().catch((e) => console.warn("Reminder refresh failed", e));
         
         if (!App.vaultEnabled || App.vaultLocked) return;
         

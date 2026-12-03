@@ -44,7 +44,6 @@ const ALLOWED = new Map([
     ['android.permission.USE_FINGERPRINT', 'the privacy vault on older phones'],
     ['android.permission.POST_NOTIFICATIONS', 'the missed-fast reminders'],
     ['android.permission.RECEIVE_BOOT_COMPLETED', 'reminders survive a phone restart'],
-    ['android.permission.SCHEDULE_EXACT_ALARM', 'reminders at the chosen time'],
     ['android.permission.WAKE_LOCK', 'reminders while the phone sleeps'],
 ]);
 

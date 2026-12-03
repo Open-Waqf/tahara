@@ -41,11 +41,14 @@ test.describe('Tahara E2E UX Paths', () => {
      * clearing localStorage does not touch it, as with the real key store) and fake notifications. The vault can
      * only be turned on in the Android app, so vault tests run here.
      * Notifications are recorded in window.__notifs; permission is "granted" unless
-     * localStorage.__notif_permission says otherwise.
+     * localStorage.__notif_permission says otherwise ("prompt": not asked yet, the answer
+     * is then __notif_answer or "granted"; "denied": refused, asking changes nothing).
+     * window.__resumeApp() does what Android does when the app comes back to the front.
      */
     async function fakeAndroid(page) {
         await page.addInitScript(() => {
-            const calls = {requested: 0, scheduled: [], cancelled: [], statusBarStyles: [], systemBarStyles: []};
+            const calls = {requested: 0, scheduled: [], cancelled: [], statusBarStyles: [], systemBarStyles: [], settingsOpened: 0};
+            const appListeners = [];
             window.__notifs = calls;
             const permission = () => localStorage.getItem('__notif_permission') || 'granted';
             window.Capacitor = {
@@ -63,6 +66,9 @@ test.describe('Tahara E2E UX Paths', () => {
                         checkPermissions: async () => ({display: permission()}),
                         requestPermissions: async () => {
                             calls.requested++;
+                            if (permission() === 'prompt') {
+                                localStorage.setItem('__notif_permission', localStorage.getItem('__notif_answer') || 'granted');
+                            }
                             return {display: permission()};
                         },
                         schedule: async ({notifications}) => calls.scheduled.push(...notifications),
@@ -73,9 +79,13 @@ test.describe('Tahara E2E UX Paths', () => {
                         setStyle: async ({style}) => calls.statusBarStyles.push(style),
                     },
                     SystemBars: {setStyle: async ({style}) => calls.systemBarStyles.push(style)},
-                    App: {addListener: () => {}},
+                    AppSettings: {openNotificationSettings: async () => calls.settingsOpened++},
+                    App: {addListener: (name, fn) => appListeners.push([name, fn])},
                 },
             };
+            window.__resumeApp = () => appListeners
+                .filter(([name]) => name === 'appStateChange')
+                .forEach(([, fn]) => fn({isActive: true}));
         });
     }
 
@@ -403,23 +413,33 @@ test.describe('Tahara E2E UX Paths', () => {
         await expect(page.locator('#nextPeriodText')).toHaveText('--');
     });
 
-    test('13. UI Logic: Settings Reminder Time Reveal (Test Case 9)', async ({page}) => {
+    test('13. Website: the reminder switches are off and say why', async ({page}) => {
         await page.addInitScript(() => {
             localStorage.setItem('tahara_onboarded', 'true');
-            // Mock Notification API
-            window.Notification = {
-                permission: 'granted',
-                requestPermission: async () => 'granted'
-            };
+            // Someone who had turned a reminder on in the browser before 3.0.
+            localStorage.setItem('tahara_reminder_enabled', 'true');
         });
         await page.goto('/');
         await page.waitForFunction(() => window.App);
         await page.locator('button[data-tab="settings"]').click();
         await expect(page.locator('#view-settings')).toBeVisible();
 
+        await expect(page.locator('#reminderToggle')).toBeDisabled();
+        await expect(page.locator('#reminderToggle')).not.toBeChecked();
+        await expect(page.locator('#fastingReminderToggle')).toBeDisabled();
+        await expect(page.locator('#reminderTimeContainer')).toBeHidden();
+        await expect(page.locator('#remindersNote')).toHaveText('Reminders work in the Android app only.');
+    });
+
+    test('13b. Android: the reminder time shows only while the daily reminder is on', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => localStorage.setItem('tahara_onboarded', 'true'));
+        await page.goto('/');
+        await page.waitForFunction(() => window.App);
+        await page.locator('button[data-tab="settings"]').click();
+
         const toggleVisual = page.locator('#reminderToggle + div');
         const timeContainer = page.locator('#reminderTimeContainer');
-
         await expect(timeContainer).toBeHidden();
         await toggleVisual.click();
         await expect(timeContainer).toBeVisible();
@@ -1469,7 +1489,10 @@ test.describe('Tahara E2E UX Paths', () => {
     test('49. Reminders: off for new users, asked only by the switch, private on the lock screen', async ({page}) => {
         await fakeAndroid(page);
         await page.goto('/');
-        await page.evaluate(() => localStorage.clear());
+        await page.evaluate(() => {
+            localStorage.clear();
+            localStorage.setItem('__notif_permission', 'prompt'); // not asked yet
+        });
         await page.reload();
         // A new user finishes the first start.
         await page.locator('#onbNextBtn').click();
@@ -1664,5 +1687,82 @@ test.describe('Tahara E2E UX Paths', () => {
         expect(await darkOn()).toEqual([false, false]);
         await page.locator('#themeToggle').click();
         expect(await darkOn()).toEqual([true, true]);
+    });
+
+    // ------------------------------------------------------------------
+    // 3.0: reminders that never open a settings screen by themselves, and switches
+    // that tell the truth.
+    // ------------------------------------------------------------------
+    test('59. Reminders are booked as normal alarms, never exact ones', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            localStorage.setItem('tahara_reminder_enabled', 'true');
+        });
+        await page.goto('/');
+        await page.waitForFunction(() => window.__notifs.scheduled.some((n) => n.id === 1));
+        const booked = await page.evaluate(() => window.__notifs.scheduled);
+        for (const n of booked) expect(n.isExactNotification).toBe(false);
+    });
+
+    test('60. Notifications blocked in Android: the switches go off, at start and on return', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            if (!sessionStorage.getItem('seeded')) {
+                sessionStorage.setItem('seeded', '1');
+                localStorage.setItem('tahara_reminder_enabled', 'true');
+            }
+        });
+        await page.goto('/');
+        await page.waitForFunction(() => window.__notifs.scheduled.some((n) => n.id === 1));
+        await page.locator('button[data-tab="settings"]').click();
+        await expect(page.locator('#reminderToggle')).toBeChecked();
+
+        // She blocks notifications in Android's settings and comes back.
+        await page.evaluate(() => {
+            localStorage.setItem('__notif_permission', 'denied');
+            window.__resumeApp();
+        });
+        await expect(page.locator('#reminderToggle')).not.toBeChecked();
+        await expect(page.locator('#reminderTimeContainer')).toBeHidden();
+        expect(await page.evaluate(() => localStorage.getItem('tahara_reminder_enabled'))).toBe('false');
+
+        // Still off after a restart, and nothing was asked.
+        await page.reload();
+        await page.locator('button[data-tab="settings"]').click();
+        await expect(page.locator('#reminderToggle')).not.toBeChecked();
+        expect(await page.evaluate(() => window.__notifs.requested)).toBe(0);
+    });
+
+    test('61. Permission refused: a button opens the settings, and the reminder turns on after', async ({page}) => {
+        await fakeAndroid(page);
+        await page.addInitScript(() => {
+            localStorage.setItem('tahara_onboarded', 'true');
+            if (!sessionStorage.getItem('seeded')) {
+                sessionStorage.setItem('seeded', '1');
+                localStorage.setItem('__notif_permission', 'denied');
+            }
+        });
+        await page.goto('/');
+        await page.waitForFunction(() => window.App && window.App.reminderEnabled !== undefined);
+        await page.locator('button[data-tab="settings"]').click();
+        await page.locator('#reminderToggle + div').click();
+
+        // The switch stays off and the app says where to turn notifications on.
+        const dialog = page.locator('#customConfirmModal');
+        await expect(dialog).toContainText('Notifications are off for Tahara');
+        await expect(page.locator('#reminderToggle')).not.toBeChecked();
+        await dialog.getByRole('button', {name: 'Open settings'}).click();
+        expect(await page.evaluate(() => window.__notifs.settingsOpened)).toBe(1);
+
+        // She allows them in Android's settings and comes back.
+        await page.evaluate(() => {
+            localStorage.setItem('__notif_permission', 'granted');
+            window.__resumeApp();
+        });
+        await expect(page.locator('#reminderToggle')).toBeChecked();
+        await expect(page.locator('#reminderTimeContainer')).toBeVisible();
+        await page.waitForFunction(() => window.__notifs.scheduled.some((n) => n.id === 1));
     });
 });

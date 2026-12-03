@@ -17,7 +17,8 @@ to make up. It runs as a website (PWA) and as an Android app. It gives facts, ne
 * **⚖️ Your choice of school:** chosen on first start, with the book behind each school named. "I am not sure" tracks the days with no school limit. It can be changed in Settings.
 * **🕰️ Log what already happened:** a start or an end can be logged at an earlier time, and the time of any entry can be changed (always between its neighbours, never in the future).
 * **🛡️ Privacy Vault (Android app only):** encrypts the data (AES-256-GCM); the app asks for the fingerprint or face each time it opens. Export a backup first: if the sensor stops working, encrypted data cannot be opened. The website offers no new vault (a browser keeps the key next to the data); a website vault from before 3.0 can still be unlocked and turned off.
-* **🌙 Ramadan Ledger:** a tracker for missed fasts (Qada) and fasts made up, with an optional weekly reminder. Reminders are off for new users, and the lock screen note never says what it is about.
+* **🌙 Ramadan Ledger:** a tracker for missed fasts (Qada) and fasts made up, with an optional weekly reminder.
+* **🔔 Honest reminders (Android app only):** off for new users; the lock screen note never says what it is about; no exact-alarm permission (a reminder may come a few minutes late); a switch never shows "on" while Android blocks notifications, and a refused permission gets a button to the phone's settings.
 * **♿ Accessible:** pinch zoom allowed, no text under 11 px, real labelled buttons for calendar days and history entries.
 * **📊 Cycle Insights:** Automated calculation of average cycle/hayd length and future cycle predictions.
 * **🌍 Multi-lingual & RTL:** Full RTL (Right-to-Left) UI mirroring for Arabic, plus English, French, Spanish, and Italian.

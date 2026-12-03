@@ -48,9 +48,14 @@ export const switchTab = (tabId) => {
 export function updateSettingsUI() {
     if (!el("reminderToggle")) return;
 
-    el("reminderToggle").checked = App.reminderEnabled;
+    // Reminders exist in the Android app only: a browser cannot remind while it is closed.
+    const canRemind = isNativePlatform();
+    el("reminderToggle").checked = canRemind && !!App.reminderEnabled;
+    el("reminderToggle").disabled = !canRemind;
     el("reminderTime").value = App.reminderTime;
-    if (App.reminderEnabled) el("reminderTimeContainer").classList.remove("hidden");
+    el("reminderTimeContainer").classList.toggle("hidden", !(canRemind && App.reminderEnabled));
+    el("remindersNote").innerText = S(canRemind ? "reminders_note" : "reminders_app_only",
+        canRemind ? "" : "Reminders work in the Android app only.");
 
     const vaultToggle = el("vaultToggle");
     if (vaultToggle) vaultToggle.checked = App.vaultEnabled;
@@ -105,7 +110,10 @@ export function updateSettingsUI() {
     else if (lastBackupStr && (new Date() - new Date(lastBackupStr)) / 86400000 >= 30) needsBackup = true;
 
     const fastingToggle = el("fastingReminderToggle");
-    if (fastingToggle) fastingToggle.checked = App.fastingReminderEnabled;
+    if (fastingToggle) {
+        fastingToggle.checked = canRemind && !!App.fastingReminderEnabled;
+        fastingToggle.disabled = !canRemind;
+    }
 
     const sign = el("settingsWarningSign");
     const navDot = el("settingsNavDot");
@@ -144,44 +152,14 @@ export async function initNativeFeatures() {
     }
 }
 
-// Handle Reminder Toggle
+// The reminder switches. A switch shows "on" only once the phone allows notifications.
 el("reminderToggle").addEventListener("change", async (e) => {
-    const isEnabled = e.target.checked;
-    if (isEnabled) {
-        const granted = await NotificationManager.requestPermission();
-        if (!granted) {
-            e.target.checked = false;
-            showToast("notif_denied", "error");
-            return;
-        }
-        el("reminderTimeContainer").classList.remove("hidden");
-    } else {
-        el("reminderTimeContainer").classList.add("hidden");
-    }
-
-    App.reminderEnabled = isEnabled;
-    localStorage.setItem("tahara_reminder_enabled", isEnabled);
-    NotificationManager.scheduleDaily();
+    e.target.checked = await NotificationManager.setEnabled("daily", e.target.checked);
+    el("reminderTimeContainer").classList.toggle("hidden", !e.target.checked);
 });
-
-// Handle Fasting Reminder Toggle
-const fastingToggleEl = el("fastingReminderToggle");
-if (fastingToggleEl) {
-    fastingToggleEl.addEventListener("change", async (e) => {
-        const isEnabled = e.target.checked;
-        if (isEnabled) {
-            const granted = await NotificationManager.requestPermission();
-            if (!granted) {
-                e.target.checked = false;
-                showToast("notif_denied", "error");
-                return;
-            }
-        }
-        App.fastingReminderEnabled = isEnabled;
-        localStorage.setItem("tahara_fasting_reminder", isEnabled);
-        NotificationManager.scheduleFastingReminder(); // This will auto-cancel if debt is 0
-    });
-}
+el("fastingReminderToggle")?.addEventListener("change", async (e) => {
+    e.target.checked = await NotificationManager.setEnabled("fasting", e.target.checked);
+});
 
 // Handle Reminder Time Change
 el("reminderTime").addEventListener("change", (e) => {

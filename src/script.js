@@ -295,7 +295,6 @@ async function init() {
         // Start background intervals and init APIs
         setInterval(() => {
             updateLiveCounter();
-            NotificationManager.checkWebFallback();
         }, APP_TIMINGS.LIVE_COUNTER_INTERVAL_MS);
 
         await NotificationManager.init();
