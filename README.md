@@ -27,7 +27,7 @@ to make up. It runs as a website (PWA) and as an Android app. It gives facts, ne
 * **Core:** plain JavaScript (ES modules, no framework), bundled into one file by esbuild.
 * **Styling:** Tailwind CSS v4.
 * **Storage:** **IndexedDB** (the data) + localStorage (settings).
-* **Platform:** website (PWA) + **Capacitor 8** for the Android app. There is no iOS app.
+* **Platform:** website (PWA) + **Capacitor 9** for the Android app (Android 8 or newer). There is no iOS app.
 
 ## 📉 Low-Connectivity & Global Access Standards
 
@@ -60,8 +60,8 @@ shared state in `src/app/state.js`), `src/lib/` the pure code with unit tests (f
 and limits, storage, encryption, backup). `www/` holds the page, the texts
 (`strings.json`), the styles (`input.css`) and the icons.
 
-You need Node.js 24 or newer (see `.nvmrc`). For the Android app you also need a JDK
-(17 or 21) and the Android SDK; the scripts find them in `JAVA_HOME`, `~/.jdks`,
+You need Node.js 24 or newer (see `.nvmrc`). For the Android app you also need JDK 21
+and the Android SDK; the scripts find them in `JAVA_HOME`, `~/.jdks`,
 `ANDROID_HOME` or `~/Android/Sdk`.
 
 ```bash

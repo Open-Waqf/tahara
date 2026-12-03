@@ -22,7 +22,9 @@ export function detectJavaHome() {
             .readdirSync(jdksDir)
             .map((d) => path.join(jdksDir, d))
             .filter((d) => ok(d));
-        const preferred = found.find((d) => /-(17|21)\./.test(d)) || found[0];
+        // Capacitor 9 needs Java 21. Newest 21 first, then any newer JDK.
+        found.sort().reverse();
+        const preferred = found.find((d) => /-21\./.test(d)) || found[0];
         if (preferred) return preferred;
     }
     for (const jbr of [
@@ -52,7 +54,7 @@ export function detectSdk() {
 export function androidEnv() {
     const javaHome = detectJavaHome();
     if (!javaHome) {
-        console.error('✖ No JDK found. Install a JDK (17 or 21) or set JAVA_HOME.');
+        console.error('✖ No JDK found. Install JDK 21 or set JAVA_HOME.');
         process.exit(1);
     }
     /** @type {NodeJS.ProcessEnv} */
