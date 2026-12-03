@@ -7,6 +7,7 @@
  * Each file on the startup path has a budget, measured compressed (Brotli), the way a web
  * server sends it. The real sizes are printed on every run, so growth is seen long before
  * a budget is reached. Raise a budget only on purpose, with the reason in the commit.
+ * The files kept for offline use have a budget too, so a large image cannot slip in.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +38,17 @@ for (const [file, budget] of Object.entries(BUDGETS)) {
         `${over ? '✖' : ' '} ${file}: ${kb.toFixed(1)} kB compressed (${(raw.length / 1000).toFixed(1)} kB raw), budget ${budget} kB`,
     );
 }
+// Everything the website keeps for offline use (the list in www/sw-assets.js), not compressed:
+// what a first visit downloads and what the phone stores.
+const OFFLINE_BUDGET_KB = 1000;
+const manifest = fs.readFileSync(path.join(ROOT, 'www/sw-assets.js'), 'utf8');
+const assets = [...manifest.matchAll(/"\.\/([^"]+)"/g)].map((m) => m[1]);
+const offlineKb = assets.reduce((sum, a) => sum + fs.statSync(path.join(ROOT, 'www', a)).size, 0) / 1000;
+const offlineOver = offlineKb > OFFLINE_BUDGET_KB;
+tooBig ||= offlineOver;
+lines.push(
+    `${offlineOver ? '✖' : ' '} offline files (${assets.length}): ${offlineKb.toFixed(0)} kB raw, budget ${OFFLINE_BUDGET_KB} kB`,
+);
 if (tooBig) {
     console.error(`✖ Too big:\n${lines.join('\n')}`);
     process.exit(1);
