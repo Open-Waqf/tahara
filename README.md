@@ -90,8 +90,7 @@ npm run android:run   # build, install and open "Tahara Dev" on the phone
 npm run android:live  # the phone loads the app from this computer and reloads on every change
 ```
 
-Phone setup, once: Settings → About phone → tap "Build number" 7 times, then Developer
-options → turn on "USB debugging", plug in the cable and tap "Allow".
+The phone needs USB debugging turned on.
 
 The test app is called **Tahara Dev** (`org.openwaqf.tahara.dev`). It has its own data and
 installs next to the Play Store app without touching it.

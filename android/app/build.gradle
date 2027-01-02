@@ -7,8 +7,8 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
-// Release signing reads android/keystore.properties (git-ignored; the key itself lives in
-// the Cryptomator vault). Without that file, release builds stay unsigned, so a fresh
+// Release signing reads android/keystore.properties (git-ignored; keep the key file
+// outside this repository). Without that file, release builds stay unsigned, so a fresh
 // clone, CI and Android Studio all keep working.
 def keystorePropsFile = rootProject.file("keystore.properties")
 def hasSigningConfig = keystorePropsFile.exists()

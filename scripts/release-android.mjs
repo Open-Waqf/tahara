@@ -8,7 +8,7 @@
  *   1. android/keystore.properties (git-ignored): storeFile, storePassword, keyAlias, keyPassword
  *   2. environment variables: TAHARA_KEYSTORE, TAHARA_KS_PASS, TAHARA_KEY_ALIAS [, TAHARA_KEY_PASS]
  *   3. a prompt in the terminal (written to a temporary keystore.properties, deleted after)
- * The key file itself lives in the Cryptomator vault: unlock the vault first.
+ * Keep the key file outside this repository.
  *
  * At the end it checks:
  *   - the bundle is signed with the Open Waqf upload key, so a wrong key is caught here
@@ -84,7 +84,7 @@ async function promptForKeystore() {
         for (;;) {
             jks = cleanPath(await ask('  Keystore file (.jks) path: '));
             if (fs.existsSync(jks)) break;
-            console.log(`  ✖ Not found: ${jks} (is the vault unlocked?)`);
+            console.log(`  ✖ Not found: ${jks}`);
         }
         const alias = await ask('  Key alias: ');
         const storePassword = await askHidden('  Keystore password: ');
@@ -102,13 +102,13 @@ function certificateSha1(file) {
 }
 
 async function main() {
-    // Signing first, so a locked vault fails in seconds, not after the build.
+    // Signing first, so a missing key file fails in seconds, not after the build.
     let createdTempProps = false;
     if (fs.existsSync(KS_PROPS)) {
         const jks = keystorePathFromProps();
         if (!jks) fail('android/keystore.properties has no storeFile= line.');
         if (!fs.existsSync(jks))
-            fail(`Keystore file not found: ${jks}\n  Unlock your Cryptomator vault, then run again.`);
+            fail(`Keystore file not found: ${jks}\n  Check the storeFile= line, or make the file available, then run again.`);
         console.log('▶ Signing with android/keystore.properties');
     } else {
         let creds;
